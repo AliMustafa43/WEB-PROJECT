@@ -10,6 +10,7 @@ import {
   getLiveOpenStatus,
 } from './data.js';
 import { HoneybunLayout } from './Layout.jsx';
+import { FaqSection } from './FaqSection.jsx';
 import { DoodleButton, PhotoMedallion, SectionEdge, StickerBadge } from './Shapes.jsx';
 import { HeroEntrance, Reveal, ScrollParallaxFrame, SmoothTicker } from './Motion.jsx';
 
@@ -71,8 +72,7 @@ export function HoneybunHomePage() {
 
   return (
     <HoneybunLayout
-      title="Specialty Coffee & Warm Neighbourhood Café"
-      description="Small-batch single-origin espresso, chilled lattes, and warm morning bakes on MM Alam Road, Gulberg III, Lahore."
+      seoPath="/"
       showBirthdayPromo={false}
       footerTopColor="#FBF4E8"
     >
@@ -85,7 +85,7 @@ export function HoneybunHomePage() {
 
           <HeroEntrance role="sub">
             <p className="hb-lead hb-hero-lead">
-              A warm neighbourhood specialty coffee house on MM Alam Road, Gulberg III — small-batch espresso, sunlit corners, and bakes warm from the morning oven.
+              A warm neighbourhood specialty coffee house on MM Alam Road, Gulberg III, Lahore — small-batch espresso, sunlit corners, free 5G Wi-Fi, and bakes warm from the morning oven.
             </p>
           </HeroEntrance>
 
@@ -377,7 +377,9 @@ export function HoneybunHomePage() {
 
         <SectionEdge variant="scallop-up" topColor="transparent" bottomColor="#FBF4E8" overlay />
       </section>
-      <div className="hb-band hb-band-vanilla" style={{ height: 24 }} aria-hidden="true" />
+
+      {/* E. ANSWER-FIRST FAQ — Direct, Factual Q&As (Synced 1:1 with FAQPage JSON-LD) */}
+      <FaqSection />
     </HoneybunLayout>
   );
 }

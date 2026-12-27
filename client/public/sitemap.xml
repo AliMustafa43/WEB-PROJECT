@@ -1,18 +1,74 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://brew-house-cafe-sigma.vercel.app/</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://brew-house-cafe-sigma.vercel.app/images/hero-bar.jpg</image:loc>
+      <image:title>Brew House Cafe — Specialty Coffee &amp; Warm Neighbourhood Café in Gulberg III, Lahore</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://brew-house-cafe-sigma.vercel.app/menu</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+    <image:image>
+      <image:loc>https://brew-house-cafe-sigma.vercel.app/images/hero-latte-pour.jpg</image:loc>
+      <image:title>Brew House Cafe Menu &amp; PKR Prices — Gulberg III, Lahore</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://brew-house-cafe-sigma.vercel.app/table</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://brew-house-cafe-sigma.vercel.app/images/hero-table.jpg</image:loc>
+      <image:title>Live NFC &amp; QR Table Ordering — Brew House Cafe Lahore</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://brew-house-cafe-sigma.vercel.app/reserve</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://brew-house-cafe-sigma.vercel.app/images/hero-table.jpg</image:loc>
+      <image:title>Reserve a Table at Brew House Cafe — MM Alam Road, Gulberg III</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://brew-house-cafe-sigma.vercel.app/catering</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://brew-house-cafe-sigma.vercel.app/images/hero-croissants.jpg</image:loc>
+      <image:title>Office Coffee &amp; Event Catering in Gulberg III, Lahore — Brew House Cafe</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://brew-house-cafe-sigma.vercel.app/visit</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://brew-house-cafe-sigma.vercel.app/images/hero-bar.jpg</image:loc>
+      <image:title>Visit Brew House Cafe — MM Alam Road, Gulberg III, Lahore</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://brew-house-cafe-sigma.vercel.app/legal</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.4</priority>
+    <image:image>
+      <image:loc>https://brew-house-cafe-sigma.vercel.app/images/hero-bar.jpg</image:loc>
+      <image:title>Privacy, PRA GST Terms &amp; Allergen Policy — Brew House Cafe</image:title>
+    </image:image>
   </url>
 </urlset>

@@ -11,6 +11,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { DoodleButton, PhotoMedallion, SectionEdge, StickerBadge } from './honeybun/Shapes.jsx';
 import { HeroEntrance, Reveal, ScrollParallaxFrame, SmoothTicker, SpringCard } from './honeybun/Motion.jsx';
 import { MARQUEE_ITEMS, PHOTOS, SITE_CONFIG, getLiveOpenStatus } from './honeybun/data.js';
+import { applyPageSeo } from './lib/seo.js';
 
 const NFC_HERO_SLIDES = [
   { src: '/images/hero-bar.jpg', alt: 'Friends sharing specialty lattes and iced coffee at Brew House Cafe' },
@@ -958,6 +959,7 @@ async function loadPublicSettings() {
 
 function MenuPage() {
   const { tableNumber: routeTableNumber } = useParams();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const urlKey = (searchParams.get('k') || '').trim();
@@ -1062,14 +1064,32 @@ function MenuPage() {
   }, [initialSearchQ]);
 
   useEffect(() => {
+    const isDirectTableShortcut = /^\/t(\/|$)/.test(location.pathname);
     if (validFormat && menu.tableValid !== false) {
-      document.title = tableNumber
-        ? `Table ${String(tableNumber).padStart(2, '0')} Menu — ${SITE_CONFIG.fullName}`
-        : `Order at Table — ${SITE_CONFIG.fullName}`;
+      if (isDirectTableShortcut && tableNumber) {
+        applyPageSeo({
+          pathname: '/table',
+          canonicalPath: '/table',
+          title: `Table ${String(tableNumber).padStart(2, '0')} Menu — ${SITE_CONFIG.fullName}`,
+          robots: 'noindex, nofollow',
+          schemas: [],
+        });
+      } else {
+        applyPageSeo({
+          pathname: '/table',
+          canonicalPath: '/table',
+        });
+      }
     } else {
-      document.title = `Table Not Found — ${SITE_CONFIG.fullName}`;
+      applyPageSeo({
+        pathname: '/table',
+        canonicalPath: '/table',
+        title: `Table Not Found — ${SITE_CONFIG.fullName}`,
+        robots: 'noindex, nofollow',
+        schemas: [],
+      });
     }
-  }, [tableNumber, validFormat, menu.tableValid]);
+  }, [tableNumber, validFormat, menu.tableValid, location.pathname]);
   const [selectedItem, setSelectedItem] = useState(null);
   const [basketOpen, setBasketOpen] = useState(false);
   const [wifiOpen, setWifiOpen] = useState(false);
@@ -1953,7 +1973,14 @@ function StatusPage() {
   const [emailError, setEmailError] = useState('');
   const [showEmailPreview, setShowEmailPreview] = useState(false);
   useEffect(() => {
-    document.title = `Order Tracker — ${SITE_CONFIG.fullName}`;
+    applyPageSeo({
+      pathname: '/order',
+      canonicalPath: '/table',
+      title: `Order Tracker — ${SITE_CONFIG.fullName}`,
+      description: 'Live table order status tracker for Brew House Cafe guests.',
+      robots: 'noindex, nofollow',
+      schemas: [],
+    });
     loadPublicSettings().then(setSettings);
   }, []);
   const refresh = async () => {
@@ -2505,7 +2532,10 @@ function ReservationPage({ embedded = false }) {
 
   useEffect(() => {
     if (!embedded) {
-      document.title = `Reserve a Table — ${SITE_CONFIG.fullName}`;
+      applyPageSeo({
+        pathname: '/reserve',
+        canonicalPath: '/reserve',
+      });
     }
   }, [embedded]);
 

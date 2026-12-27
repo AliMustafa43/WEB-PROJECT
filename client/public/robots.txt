@@ -4,5 +4,71 @@ Disallow: /ops-terminal/
 Disallow: /staff/
 Disallow: /order/
 Disallow: /api/
+Disallow: /t/
+
+# Explicitly welcome AI search & answer-engine crawlers on public pages
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /ops-terminal/
+Disallow: /staff/
+Disallow: /order/
+Disallow: /api/
+Disallow: /t/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /ops-terminal/
+Disallow: /staff/
+Disallow: /order/
+Disallow: /api/
+Disallow: /t/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /ops-terminal/
+Disallow: /staff/
+Disallow: /order/
+Disallow: /api/
+Disallow: /t/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /ops-terminal/
+Disallow: /staff/
+Disallow: /order/
+Disallow: /api/
+Disallow: /t/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /ops-terminal/
+Disallow: /staff/
+Disallow: /order/
+Disallow: /api/
+Disallow: /t/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /ops-terminal/
+Disallow: /staff/
+Disallow: /order/
+Disallow: /api/
+Disallow: /t/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /ops-terminal/
+Disallow: /staff/
+Disallow: /order/
+Disallow: /api/
+Disallow: /t/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /ops-terminal/
+Disallow: /staff/
+Disallow: /order/
+Disallow: /api/
+Disallow: /t/
 
 Sitemap: https://brew-house-cafe-sigma.vercel.app/sitemap.xml

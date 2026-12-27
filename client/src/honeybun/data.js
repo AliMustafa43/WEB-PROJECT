@@ -1,6 +1,7 @@
 // Brew House Cafe — NFC Table Ordering & Specialty Coffee Content Collections
 
 import { CANONICAL_CATALOG } from '../../lib/menuCatalog.js';
+import { AEO_FAQS } from '../../lib/seoConfig.js';
 
 export const SITE_CONFIG = {
   brand: 'Brew House',
@@ -329,35 +330,4 @@ export const GALLERY_TABS = [
   },
 ];
 
-export const FAQS = [
-  {
-    id: 'how-nfc',
-    question: 'How does NFC or QR table ordering work?',
-    answer: 'Every table at Brew House has both an NFC sticker and a QR code card with a unique verified key. Tap your phone to the NFC tag — or if your phone does not have NFC, simply scan the QR code with your camera. Your table menu opens immediately and displays our Free 5G Wi-Fi password right at the top.',
-  },
-  {
-    id: 'no-app',
-    question: 'Do I need to download an app?',
-    answer: 'No app required! Everything runs cleanly in Safari or Chrome. You can customize milk, syrups, and extra shots, view your shared Table Tab, connect to Free Guest Wi-Fi, or call a waiter with one tap.',
-  },
-  {
-    id: 'payment',
-    question: 'How do I pay — Cash, Card, or Raast?',
-    answer: 'You can pay Cash at Counter (16% PRA GST), Card at Table/Counter (5% PRA GST), or scan our instant Raast / JazzCash / EasyPaisa QR code right inside your basket (5% PRA GST).',
-  },
-  {
-    id: 'split-tab',
-    question: 'Can my friends and I share one table tab?',
-    answer: 'Yes! Everyone at the same table can tap the NFC tag on their own phone and add drinks or food. Tap "Table Tab" anytime to see everything ordered for your table in real time.',
-  },
-  {
-    id: 'reserve',
-    question: 'How far ahead should I reserve a table or group order?',
-    answer: 'Walk-ins are always welcome, and you can book a seat instantly online with zero deposit. For office coffee boxes or groups of 8+, send us a request at least 24 hours ahead.',
-  },
-  {
-    id: 'milk-allergens',
-    question: 'Do you offer oat/almond milk and allergen info?',
-    answer: 'Yes — oat, almond, and soy milk are available for every espresso drink. Our kitchen handles milk, wheat, eggs, soya, and tree nuts daily, so please add any allergy note right in your order or ask our baristas.',
-  },
-];
+export const FAQS = AEO_FAQS;
