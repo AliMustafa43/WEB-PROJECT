@@ -1876,8 +1876,9 @@ function MenuPage() {
 
     </AnimatePresence>
 
-    {/* 7. Sticky Bottom Order Bar */}
-    <div className="hb-qr-bottom-bar-wrap">
+    {/* 7. Sticky Bottom Order Bar (hidden while any modal/drawer is open so it never bleeds over modals on mobile) */}
+    {!(selectedItem || basketOpen || wifiOpen || tabOpen || tablePickerOpen) && (
+      <div className="hb-qr-bottom-bar-wrap">
         <div className="hb-qr-bottom-bar-inner">
           <button
             id="send-order-btn"
@@ -1899,6 +1900,7 @@ function MenuPage() {
           </button>
         </div>
       </div>
+    )}
 
     <AnimatePresence>
       {selectedItem && <MenuItemModal key="item-modal" item={selectedItem} onClose={() => setSelectedItem(null)} onAdd={(line) => { add(line); triggerCartBounce(); setSelectedItem(null); setMessage(`${line.name} added to your basket.`); }} />}
