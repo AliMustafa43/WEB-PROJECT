@@ -1187,12 +1187,6 @@ export function BaristaVoiceAgent({
     clearWalkTimers();
     stopSpeaking(true);
     try { recognitionRef.current?.abort(); } catch { /* ignore */ }
-    if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
-      audioCtxRef.current.close().catch(() => {});
-    }
-    audioCtxRef.current = null;
-    analyserRef.current = null;
-    sourceNodeRef.current = null;
   }, [clearInterimTimer, clearWalkTimers, stopSpeaking]);
 
   // Process customer's spoken/typed message -> show user chat bubble immediately -> fetch Groq/local -> append Bruno chat bubble with inline suggestion cards & speak!
