@@ -33,12 +33,12 @@ function AnimatedRoutes() {
     const timer = window.setTimeout(() => {
       loadPagesChunk().catch(() => {});
       loadCustomerChunk().catch(() => {});
-    }, 450);
+    }, 200);
     return () => window.clearTimeout(timer);
   }, []);
 
   return (
-    <AnimatePresence mode="sync" initial={false}>
+    <AnimatePresence mode="wait" initial={false}>
       <PageTransition key={routeKey}>
         <Suspense fallback={<RouteLoader />}>
           <Routes location={location}>
