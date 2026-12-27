@@ -62,8 +62,52 @@ export function Loading({ label = 'Loading…' }) {
   return <div className="loading" role="status"><span className="spinner" />{label}</div>;
 }
 
+// Reference-counted body scroll lock so background page never moves behind open modals (iOS/Android safe)
+let modalLockCount = 0;
+let lockedScrollY = 0;
+
+export function lockBodyScroll() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (modalLockCount === 0) {
+    lockedScrollY = window.scrollY || window.pageYOffset || 0;
+    document.documentElement.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
+    document.body.style.overflow = 'hidden';
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${lockedScrollY}px`;
+    document.body.style.left = '0';
+    document.body.style.right = '0';
+    document.body.style.width = '100%';
+    document.body.style.overscrollBehavior = 'none';
+  }
+  modalLockCount += 1;
+}
+
+export function unlockBodyScroll() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  modalLockCount = Math.max(0, modalLockCount - 1);
+  if (modalLockCount === 0) {
+    document.documentElement.style.overflow = '';
+    document.documentElement.style.overscrollBehavior = '';
+    document.body.style.overflow = '';
+    document.body.style.position = '';
+    document.body.style.top = '';
+    document.body.style.left = '';
+    document.body.style.right = '';
+    document.body.style.width = '';
+    document.body.style.overscrollBehavior = '';
+    window.scrollTo({ top: lockedScrollY, behavior: 'instant' });
+  }
+}
+
 export function Modal({ title, onClose, children, wide = false }) {
   const cardRef = useRef(null);
+
+  // Lock background scroll completely while modal is open (stops background sliding on phones)
+  useEffect(() => {
+    lockBodyScroll();
+    return () => unlockBodyScroll();
+  }, []);
 
   // Trap keyboard focus inside open modal & support Escape to close
   useEffect(() => {

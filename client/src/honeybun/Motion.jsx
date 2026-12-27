@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { motion, useIsPresent } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { MarqueeBurstDot, SectionEdge } from './Shapes.jsx';
 
 function isMobileViewport() {
@@ -286,49 +286,34 @@ export function SmoothTicker({
 
 const PAGE_TRANSITION_VARIANTS = {
   initial: {
-    clipPath: 'circle(0vmax at 50% 100vh)',
-    opacity: 0.96,
+    opacity: 0.9,
+    y: 6,
   },
   animate: {
-    clipPath: 'circle(155vmax at 50% 100vh)',
     opacity: 1,
-    transition: { type: 'spring', duration: 0.68, bounce: 0.1 },
-    transitionEnd: { clipPath: 'none' },
+    y: 0,
+    transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
   },
-  exit: (scrollRef) => ({
-    y: -36,
-    scale: 0.95,
-    opacity: 0.45,
-    position: 'fixed',
-    top: -(scrollRef?.current || 0),
-    left: 0,
-    right: 0,
-    zIndex: 1,
-    pointerEvents: 'none',
-    transition: { duration: 0.48, ease: [0.22, 1, 0.36, 1] },
-  }),
+  exit: {
+    opacity: 0,
+    transition: { duration: 0.1, ease: 'easeOut' },
+  },
 };
 
 /**
- * Viewport-anchored circular Page Transition (originates right at bottom-center of the
- * visible screen `50% 100vh` instead of 4,000px down at the bottom of a tall document,
- * and preserves outgoing scroll position so switching nav tabs never jumps to top: 0).
+ * Crisp, zero-white-flash GPU-composited Page Transition.
+ * Replaces heavy clip-path circle + position:fixed exit (which dropped frames and flashed
+ * a stark white screen on mobile & laptop route changes).
  */
 export function PageTransition({ children }) {
   const location = useLocation();
   const isStaff = location.pathname.startsWith('/ops-terminal');
-  const isPresent = useIsPresent();
-  const scrollSnapshotRef = useRef(0);
 
   useEffect(() => {
-    if (!isPresent) return undefined;
-    const updateScroll = () => {
-      scrollSnapshotRef.current = window.scrollY || 0;
-    };
-    updateScroll();
-    window.addEventListener('scroll', updateScroll, { passive: true });
-    return () => window.removeEventListener('scroll', updateScroll);
-  }, [isPresent]);
+    if (!isStaff && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }, [location.pathname, isStaff]);
 
   if (isStaff) {
     return <div className="hb-page-layer">{children}</div>;
@@ -338,11 +323,10 @@ export function PageTransition({ children }) {
     <motion.div
       className="hb-page-layer"
       variants={PAGE_TRANSITION_VARIANTS}
-      custom={scrollSnapshotRef}
       initial="initial"
       animate="animate"
       exit="exit"
-      style={{ position: 'relative', zIndex: 2, transformOrigin: '50% 35vh' }}
+      style={{ position: 'relative', zIndex: 2, minHeight: '100dvh', background: '#FBF4E8' }}
     >
       {children}
     </motion.div>

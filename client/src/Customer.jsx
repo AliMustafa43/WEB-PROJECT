@@ -5,7 +5,7 @@ import { api, hasLiveSocketBackend } from './lib/api.js';
 import { getSocket } from './lib/socket.js';
 import { CATEGORY_NAMES, CUSTOMER_STATUSES, categoryName, idOf, localDateString, money, statusLabel } from './lib/constants.js';
 import { buildCartLineKey, useCart } from './components/CartContext.jsx';
-import { Button, EmptyState, Field, Loading, Modal, Notice, SelectField, TextAreaField } from './components/UI.jsx';
+import { Button, EmptyState, Field, Loading, Modal, Notice, SelectField, TextAreaField, lockBodyScroll, unlockBodyScroll } from './components/UI.jsx';
 import { BillIcon, CoffeeBeanDoodle, CoffeeCupDoodle, CroissantDoodle, MenuFallbackDoodle, MiniCoffeeCupIcon, SaleTagIcon, SearchIcon, SparkleDoodle, WaiterIcon } from './components/Doodles.jsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import { DoodleButton, PhotoMedallion, SectionEdge, StickerBadge } from './honeybun/Shapes.jsx';
@@ -720,6 +720,11 @@ function Basket({ tableNumber, nfcKey = '', settings, menuItems = [], onAddQuick
   const navigate = useNavigate();
   const idempotencyKeyRef = useRef(generateCheckoutIdempotencyKey());
   const cartSig = lines.map((l) => `${l.lineKey}:${l.quantity}`).join('|');
+
+  useEffect(() => {
+    lockBodyScroll();
+    return () => unlockBodyScroll();
+  }, []);
 
   useEffect(() => {
     idempotencyKeyRef.current = generateCheckoutIdempotencyKey();
