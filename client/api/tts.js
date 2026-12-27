@@ -1,25 +1,22 @@
 import { Readable } from 'node:stream';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
-import { escapeXmlForSsml, refineUrduForFishAudio, refineUrduForTts } from '../lib/urduPhonetics.js';
+import { escapeXmlForSsml, refineEnglishForTts, refineUrduForElevenLabs, refineUrduForFishAudio, refineUrduForTts } from '../lib/urduPhonetics.js';
 
 /**
  * Unified Bilingual Male Voice Endpoint for Hasan (Brew House AI Barista)
  *
- * Uses ONE identical Fish Audio voice & calm monotonic tone (`DEFAULT_FISH_VOICE_ID` / `FISH_AUDIO_VOICE_ID`)
- * across BOTH English AND Urdu so Hasan never shifts voice or accent between languages:
- *  - Primary (BOTH English & Urdu when `FISH_AUDIO_API_KEY` is configured):
- *    Fish Audio (`s3-pro` -> `s3-pro-free` -> `s2-pro` -> `s2.1-pro-free`) using the single Hasan voice ID,
- *    with `refineUrduForFishAudio()` for Urdu and clean Latin-script greetings in English.
- *  - Reliable failover when Fish Audio is unavailable:
- *    - Urdu: `ur-PK-AsadNeural` (`refineUrduForTts` with aerab) -> `ur-IN-SalmanNeural` -> `en-US-BrianMultilingualNeural` -> Google `tl=ur`
- *    - English: `en-US-BrianMultilingualNeural` -> `en-US-GuyNeural` -> Google `tl=en`
+ * Uses ONE identical warm conversational voice (`DEFAULT_ELEVENLABS_VOICE_ID` / `ELEVENLABS_VOICE_ID`)
+ * across BOTH English AND Urdu so Hasan sounds genuinely human and consistent:
+ *  - Primary (when `ELEVENLABS_API_KEY` is configured): ElevenLabs `eleven_v3` (native Urdu `language_code: 'ur'`)
+ *    -> `eleven_multilingual_v2` -> `eleven_flash_v2_5`, using `refineUrduForElevenLabs()` & `refineEnglishForTts()`.
+ *  - Fallback: Fish Audio (`refineUrduForFishAudio()`), then Edge Neural (`ur-PK-AsadNeural` / `en-US-BrianMultilingualNeural`), then Google TTS.
  */
 
 const EDGE_URDU_VOICE = 'ur-PK-AsadNeural';
 const EDGE_EN_PRIMARY = 'en-US-BrianMultilingualNeural';
 const EDGE_PROSODY = { rate: '-4%', pitch: 'default' };
 const DEFAULT_ELEVENLABS_VOICE_ID = 'iP95p4xoKVk53GoZ742B';
-const DEFAULT_ELEVENLABS_MODEL_ID = 'eleven_multilingual_v2';
+const DEFAULT_ELEVENLABS_MODEL_ID = 'eleven_v3';
 const DEFAULT_FISH_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 let cachedWorkingFishModel = null;
@@ -44,32 +41,14 @@ export function sanitizeForTts(raw, isUrdu = false) {
   if (isUrdu) {
     return refineUrduForTts(raw);
   }
+  return refineEnglishForTts(raw);
+}
 
-  return String(raw || '')
-    .replace(/[\u0900-\u097F]+/g, '')
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/\*(.*?)\*/g, '$1')
-    .replace(/__(.*?)__/g, '$1')
-    .replace(/[`#_~<>[\](){}"']/g, ' ')
-    .replace(/[✓★☕🔥🧾📌📱]/g, '')
-    .replace(/\$\s*([\d,]+(?:\.\d{1,2})?)/g, (_, num) => `${String(num).replace(/,/g, '')} rupees`)
-    .replace(/(?:Rs\.?|PKR)\s*([\d,]+)/gi, (_, num) => `${String(num).replace(/,/g, '')} rupees`)
-    .replace(/\b(?:US\s+)?dollars?\b/gi, 'rupees')
-    .replace(/&/g, ' and ')
-    .replace(/[—–·•]/g, ', ')
-    .replace(/\s+-\s+/g, ', ')
-    // Keep English greetings in Latin script so Fish Audio never shifts register mid-sentence!
-    .replace(/السلامُ?\s*عل[یي]کم/g, 'Assalam-o-Alaikum')
-    .replace(/وعل[یي]کمُ?\s*السلام/g, 'Wa-Alaikum-Assalam')
-    .replace(/الحمدُ?\s*لل[ہه]|الحمدللہ/g, 'Alhamdulillah')
-    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa-Alaikum-Assalam')
-    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa-Alaikum-Assalam')
-    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'Assalam-o-Alaikum')
-    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'Assalam-o-Alaikum')
-    .replace(/,\s*,+/g, ', ')
-    .replace(/\s+,/g, ',')
-    .replace(/\s+/g, ' ')
-    .trim();
+export function sanitizeForElevenLabs(raw, isUrdu = false) {
+  if (isUrdu) {
+    return refineUrduForElevenLabs(raw);
+  }
+  return refineEnglishForTts(raw);
 }
 
 export function sanitizeForFishAudio(raw, isUrdu = false) {
@@ -81,11 +60,33 @@ export function sanitizeForFishAudio(raw, isUrdu = false) {
 
 async function openElevenLabsStream(text, apiKey, voiceId, isUrdu = false) {
   const modelsToTry = Array.from(
-    new Set([cachedWorkingElevenModel, process.env.ELEVENLABS_MODEL_ID, 'eleven_multilingual_v2', 'eleven_flash_v2_5'].filter(Boolean))
+    new Set([cachedWorkingElevenModel, process.env.ELEVENLABS_MODEL_ID, 'eleven_v3', 'eleven_multilingual_v2', 'eleven_flash_v2_5'].filter(Boolean))
   );
   const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`;
 
   for (const modelId of modelsToTry) {
+    const isV3 = String(modelId || '').startsWith('eleven_v3');
+    const body = isV3
+      ? {
+          text,
+          model_id: modelId,
+          language_code: isUrdu ? 'ur' : 'en',
+          voice_settings: {
+            stability: 0.5,
+            similarity_boost: 0.78,
+          },
+        }
+      : {
+          text,
+          model_id: modelId,
+          ...(!isUrdu ? { language_code: 'en' } : {}),
+          voice_settings: {
+            stability: 0.5,
+            similarity_boost: 0.78,
+            style: 0.08,
+            use_speaker_boost: true,
+          },
+        };
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9000);
     try {
@@ -96,16 +97,7 @@ async function openElevenLabsStream(text, apiKey, voiceId, isUrdu = false) {
           Accept: 'audio/mpeg',
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          text,
-          model_id: modelId,
-          voice_settings: {
-            stability: 0.45,
-            similarity_boost: 0.78,
-            style: 0.15,
-            use_speaker_boost: true,
-          },
-        }),
+        body: JSON.stringify(body),
         signal: controller.signal,
       });
       clearTimeout(timer);
@@ -332,18 +324,19 @@ export default async function handler(req, res) {
   }
 
   const isUrdu = isUrduSpeech(text, rawLang);
+  const elevenPrepared = sanitizeForElevenLabs(text, isUrdu);
   const fishPrepared = sanitizeForFishAudio(text, isUrdu);
   const edgePrepared = sanitizeForTts(text, isUrdu);
-  if (!fishPrepared && !edgePrepared) {
+  if (!elevenPrepared && !fishPrepared && !edgePrepared) {
     return res.status(400).json({ error: 'Text contains no speakable content' });
   }
 
   const voiceLangHeader = isUrdu ? 'ur-PK' : 'en-US';
 
-  // 1. Primary: ElevenLabs bilingual stream (native Urdu + identical English voice)
+  // 1. Primary: ElevenLabs `eleven_v3` bilingual stream (native Urdu + warm natural English)
   if (elevenKey) {
     const activeElevenVoice = isUrdu ? elevenUrduVoiceId : elevenVoiceId;
-    const elStream = await openElevenLabsStream(fishPrepared, elevenKey, activeElevenVoice, isUrdu);
+    const elStream = await openElevenLabsStream(elevenPrepared, elevenKey, activeElevenVoice, isUrdu);
     if (elStream) {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'audio/mpeg');
