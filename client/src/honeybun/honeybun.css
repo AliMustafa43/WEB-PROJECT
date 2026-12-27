@@ -10435,7 +10435,7 @@ html {
   right: 8px !important;
 }
 
-/* Dimmed backdrop behind Hasan voice chat sheet */
+/* Dimmed backdrop behind Hasan voice chat sheet (mobile bottom-sheet only) */
 .hb-v3-backdrop {
   position: fixed;
   inset: 0;
@@ -10443,6 +10443,20 @@ html {
   backdrop-filter: blur(2px);
   z-index: 45;
   pointer-events: auto;
+}
+
+/* Desktop / laptop: never blur or dim the screen (or Hasan's chat card) when chat is open */
+@media (min-width: 769px) {
+  .hb-v3-backdrop {
+    display: none !important;
+    pointer-events: none !important;
+  }
+
+  .hb-bruno-tab-card.is-chat-v3,
+  .hb-bruno-corner-shell .hb-bruno-drop-stage {
+    position: relative;
+    z-index: 50;
+  }
 }
 
 .hb-v3-send-btn:disabled {
