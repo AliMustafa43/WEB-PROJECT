@@ -112,11 +112,14 @@ const URDU_PHONETIC_FIXES = [
   // Compound loanwords & ambiguous Urdu homographs (aerab prevents tweaked/wrong words!)
   [/کافے|کافہ/g, 'کَیفے'],
   [/کیفے/g, 'کَیفے'],
+  [/خوش\s+آمدید/g, 'خُوش آمدید'],
+  [/بارسٹا/g, 'بارِیسٹا'],
+  [/باریسٹا/g, 'بارِیسٹا'],
   [/شادی\s+شادی/g, 'خوب رونق'],
   [/آپ\s+کو\s+کچھ\s+پینے\s+کو\s+دل\s+کر\s+رہا/g, 'آپ کا کچھ پینے کا دل کر رہا'],
   [/آپ\s+کو\s+کچھ\s+کھانے\s+کو\s+دل\s+کر\s+رہا/g, 'آپ کا کچھ کھانے کا دل کر رہا'],
   [/بریو\s+ہاوس/g, 'برِیو ہاؤس'],
-  [/پاسورڈ/g, 'پاس وَرڈ'],
+  [/پاس\s*ورڈ/g, 'پاس وَرڈ'],
   [/اوٹ\s+ملک/g, 'اوٹ مِلک'],
   [/آلمنڈ\s+ملک/g, 'آلمنڈ مِلک'],
   [/سویا\s+ملک/g, 'سویا مِلک'],
@@ -132,6 +135,7 @@ const URDU_PHONETIC_FIXES = [
   [/ونیلا/g, 'وَنِیلا'],
   [/پستہ/g, 'پِستہ'],
   [/کرواساں/g, 'کروسانٹ'],
+  [/پیسٹو/g, 'پَیسٹو'],
   [/پینینی/g, 'پَینینی'],
   [/ایووکاڈو/g, 'اَیووکاڈو'],
   [/سینڈوچز/g, 'سَینڈوِچز'],
@@ -165,6 +169,7 @@ export function normalizeUrduDisplayText(raw) {
     .replace(/آپ\s+کو\s+کچھ\s+پینے\s+کو\s+دل\s+کر\s+رہا/g, 'آپ کا کچھ پینے کا دل کر رہا')
     .replace(/آپ\s+کو\s+کچھ\s+کھانے\s+کو\s+دل\s+کر\s+رہا/g, 'آپ کا کچھ کھانے کا دل کر رہا')
     .replace(/بریو\s+ہاوس/g, 'بریو ہاؤس')
+    .replace(/بارسٹا/g, 'باریسٹا')
     .replace(/پاسورڈ/g, 'پاس ورڈ')
     .replace(/کرواساں/g, 'کروسانٹ')
     .replace(/آئسڈ/g, 'آئس')
@@ -227,6 +232,81 @@ export function refineUrduForTts(raw) {
     .trim();
 
   return out;
+}
+
+/**
+ * Refines Pakistani Urdu text specifically for ElevenLabs `eleven_v3` (native Urdu support).
+ * Keeps standard clean Urdu words untouched for natural human rhythm, converts digits/prices to
+ * spoken Pakistani Urdu words, fixes LLM typos (`کافے` -> `کیفے`), and applies ONLY minimal
+ * disambiguating aerab on greetings and known homographs so `eleven_v3` nails authentic Pakistani
+ * pronunciation without sounding over-articulated or robotic.
+ */
+export function refineUrduForElevenLabs(raw) {
+  let out = refineUrduForTts(raw)
+    // Remove combining aerab first so everyday words stay natural for eleven_v3
+    .replace(/[\u064B-\u0652\u0670]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Re-apply ONLY high-value disambiguating aerab on greetings & ambiguous café homographs
+  const targetedAerab = [
+    [/السلام\s*علیکم/g, 'السلامُ علیکم'],
+    [/وعلیکم\s*السلام/g, 'وعلیکمُ السلام'],
+    [/الحمد\s*للہ|الحمدللہ/g, 'الحمدُ للہ'],
+    [/خوش\s+آمدید/g, 'خُوش آمدید'],
+    [/کیفے/g, 'کَیفے'],
+    [/گلبرگ/g, 'گُلبرگ'],
+    [/پستہ/g, 'پِستہ'],
+    [/مینو/g, 'مَینیو'],
+    [/کڑک/g, 'کَڑَک'],
+    [/پاس\s+ورڈ/g, 'پاس وَرڈ'],
+    [/اوٹ\s+ملک/g, 'اوٹ مِلک'],
+    [/آلمنڈ\s+ملک/g, 'آلمنڈ مِلک'],
+    [/سویا\s+ملک/g, 'سویا مِلک'],
+    [/(^|[\s،۔؟!])بل(?=$|[\s،۔؟!])/g, '$1بِل'],
+  ];
+  for (const [re, replacement] of targetedAerab) {
+    out = out.replace(re, replacement);
+  }
+  return out;
+}
+
+/**
+ * Refines English café speech for crisp, natural human pronunciation across ElevenLabs & Fish Audio.
+ * Removes hyphens from "Assalam-o-Alaikum" (which TTS reads awkwardly as choppy pauses) and
+ * formats local Pakistani names/prices/times smoothly in clean Latin script.
+ */
+export function refineEnglishForTts(raw) {
+  return String(raw || '')
+    .replace(/[\u0900-\u097F]+/g, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/[`#_~<>[\](){}"']/g, ' ')
+    .replace(/[✓★☕🔥🧾📌📱]/g, '')
+    .replace(/\$\s*([\d,]+(?:\.\d{1,2})?)/g, (_, num) => `${String(num).replace(/,/g, '')} rupees`)
+    .replace(/(?:Rs\.?|PKR)\s*([\d,]+)/gi, (_, num) => `${String(num).replace(/,/g, '')} rupees`)
+    .replace(/\b(?:US\s+)?dollars?\b/gi, 'rupees')
+    .replace(/\b(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/gi, (_, h, m, mer) => (m ? `${h}:${m} ${mer.toUpperCase()}` : `${h} ${mer.toUpperCase()}`))
+    .replace(/\bGulberg\s+III\b/gi, 'Gulberg Three')
+    .replace(/\bMM\s+Alam\b/gi, 'M M Alam')
+    .replace(/&/g, ' and ')
+    .replace(/[—–·•]/g, ', ')
+    .replace(/\s+-\s+/g, ', ')
+    // Smooth natural Salam phonetics (no clunky hyphens like "Assalam-o-Alaikum"!)
+    .replace(/السلامُ?\s*عل[یي]کم/g, 'Assalaamu Alaikum')
+    .replace(/وعل[یي]کمُ?\s*السلام/g, 'Wa Alaikum Assalaam')
+    .replace(/الحمدُ?\s*لل[ہه]|الحمدللہ/g, 'Alhamdulillah')
+    .replace(/\bwa[\s-]*a?la[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa Alaikum Assalaam')
+    .replace(/\bwala[iy]kum[\s-]*as[\s-]*salaa?m\b/gi, 'Wa Alaikum Assalaam')
+    .replace(/\bas[\s-]*salaa?m[\s-]*(?:o|u|al)?[\s-]*a?la[iy]kum\b/gi, 'Assalaamu Alaikum')
+    .replace(/\bassalam[\s-]*(?:o|u)?[\s-]*alaikum\b/gi, 'Assalaamu Alaikum')
+    .replace(/\bassalaamu[\s-]+alaikum\b/gi, 'Assalaamu Alaikum')
+    .replace(/\balhamdulillah\b/gi, 'Alhamdulillah')
+    .replace(/,\s*,+/g, ', ')
+    .replace(/\s+,/g, ',')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**

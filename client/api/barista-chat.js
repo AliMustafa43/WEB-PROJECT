@@ -254,7 +254,7 @@ function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceL
       show_barista_pick: false,
       replyLang,
       spoken_reply: isUrdu
-        ? 'میرا نام حسن ہے، میں بریو ہاؤس کیفے کا بارسٹا ہوں۔ بتائیے آج کیا لینا پسند کریں گے؟'
+        ? 'میرا نام حسن ہے، میں بریو ہاؤس کیفے کا باریسٹا ہوں۔ بتائیے آج کیا لینا پسند کریں گے؟'
         : 'I am Hasan, head barista here at Brew House Cafe. What are you in the mood for today?',
       ui_cards: [],
       pairing: null,
@@ -832,7 +832,8 @@ function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCoun
     ? [
         'LANGUAGE (STRICT): Write spoken_reply ONLY in fluent, natural everyday Pakistani Urdu script (اردو) — NEVER write Roman Urdu, NEVER write Devanagari/Hindi, and NEVER mix English letters inside Urdu sentences.',
         'If the guest transcript has stray Hindi/Devanagari letters (e.g. हाल-चाल), understand them as spoken Urdu and reply purely in natural Pakistani Urdu.',
-        'SPELLING & NATURAL IDIOMS: ALWAYS spell café as "کیفے" (NEVER "کافے"). Use natural Lahore Urdu (آزمائیں، لیں، پئیں، منگوائیں، رونق ہے، بالکل ٹھیک ہوں) — NEVER write awkward calques like "شادی شادی", "ٹرائی کریں", or "آپ کو پینے کو دل کر رہا ہے".',
+        'SPELLING & NATURAL IDIOMS: ALWAYS spell café as "کیفے" (NEVER "کافے"), barista as "باریسٹا", and welcome as "خوش آمدید". Use natural Lahore Urdu (آزمائیں، لیں، پئیں، منگوائیں، رونق ہے، بالکل ٹھیک ہوں) — NEVER write awkward calques like "شادی شادی", "ٹرائی کریں", or "آپ کو پینے کو دل کر رہا ہے".',
+        'Use proper Urdu greeting spelling "السلام علیکم" and "وعلیکم السلام" so voice synthesis pronounces every syllable cleanly.',
         'NEVER repeat or copy your previous reply from conversation history — vary your wording naturally on every turn.',
         'Example small-talk style: "الحمدللہ بالکل ٹھیک ہوں، آپ سنائیں؟ آج کیفے میں بڑی اچھی رونق ہے، کافی یا چائے لیں گے؟"',
         'Example menu style: "آپ ہماری آئس اسپینش لاٹے ضرور آزمائیں، قیمت 650 روپے ہے۔"',
@@ -840,7 +841,8 @@ function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCoun
         'Always write "پاس ورڈ" with a space, use proper Urdu punctuation (، ۔ ؟), and write all prices as "<amount> روپے" (e.g. "650 روپے"). NEVER use $ or dollars.',
       ].join('\n')
     : [
-        'LANGUAGE (STRICT): Write spoken_reply in crisp, natural conversational English. Never repeat phrases from history.',
+        'LANGUAGE (STRICT): Write spoken_reply in warm, relaxed, natural everyday spoken English — like a friendly human barista talking face-to-face, NOT a textbook or robot. Never repeat phrases from history.',
+        'Write Islamic greetings smoothly without hyphens (e.g. "Assalamu Alaikum", "Wa Alaikum Assalam", "Alhamdulillah").',
         'All prices are in Pakistani Rupees (PKR). NEVER use $ or dollars. Always write spoken prices as "<amount> rupees" (e.g., "620 rupees").',
       ].join('\n');
 

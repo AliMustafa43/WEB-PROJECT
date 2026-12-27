@@ -710,7 +710,9 @@ export function BaristaVoiceAgent({
             ttsStreamAvailableRef.current = true;
             // Use the exact same neural voice across BOTH English and Urdu (ElevenLabs primary -> Fish Audio fallback)
             ttsUrduFishAvailableRef.current = info.hasUrduFishVoice !== false;
-            const pTag = `${info.provider || 'tts'}-${String(info.voiceId || 'default').slice(0, 6)}`;
+            // Include engine/model ID in cache tag so upgrading to eleven_v3 immediately busts old v2 CDN clips!
+            const modelSlug = String(info.engine || 'tts').replace(/[^a-z0-9_-]/gi, '').slice(0, 22);
+            const pTag = `${modelSlug}-${String(info.voiceId || 'default').slice(0, 6)}`;
             ttsProviderTagRef.current = pTag;
             if (!ttsFallbackNotifiedRef.current) {
               ttsFallbackNotifiedRef.current = true;
