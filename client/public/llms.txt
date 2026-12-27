@@ -1,0 +1,25 @@
+# Brew House Cafe — Gulberg III, Lahore
+
+> Brew House Cafe is a specialty coffee house and artisan bakehouse on MM Alam Road, Gulberg III, Lahore, Pakistan, featuring single-origin espresso, iced lattes, Pakistani chai, sourdough sandwiches, warm croissants, free 5G Wi-Fi, and instant NFC/QR table ordering with zero app download.
+
+## Quick Facts
+- **Location:** MM Alam Road, Gulberg III, Lahore, Punjab 54660, Pakistan
+- **Hours:** Mon–Thu 8:00 AM–11:30 PM | Fri–Sat 8:00 AM–12:00 AM | Sun 9:00 AM–11:30 PM
+- **Phone:** +92 300 4128901
+- **Email:** hello@brewhouse.pk
+- **Instagram:** https://instagram.com/brewhouselahore
+- **Price Range:** Rs 280 – Rs 850 (PKR)
+- **Payments & PRA GST:** Card & Raast / JazzCash / EasyPaisa QR (5% PRA GST); Cash at Counter (16% PRA GST)
+- **Amenities:** Free 5G Guest Wi-Fi, Power Outlets at Window Seats, NFC & QR Table Ordering (Tables 1–12), Shared Table Tabs, Outdoor Patio, Oat/Almond/Soy Milk
+
+## Key Pages
+- [Home](https://brew-house-cafe-sigma.vercel.app/): Overview, signature specialty coffee pours, live open status, hours, and FAQs.
+- [Full Menu & PKR Prices](https://brew-house-cafe-sigma.vercel.app/menu): 25 items across Hot Coffee, Iced Coffee, Specialty Coffee, Tea & Chai, Sandwiches & Toast, and Bakery & Pastries.
+- [Order at Table (NFC / QR)](https://brew-house-cafe-sigma.vercel.app/table): Live browser-based table ordering with drink customizations, shared Table Tab, and instant checkout.
+- [Reserve a Table](https://brew-house-cafe-sigma.vercel.app/reserve): Zero-deposit online seat booking for window desks, booths, and patio tables.
+- [Office & Event Catering](https://brew-house-cafe-sigma.vercel.app/catering): Coffee & croissant boxes (Rs 6,500), iced latte crates (Rs 7,800), group bundles (Rs 5,400), and spreads for 6–80 guests.
+- [Visit & Opening Hours](https://brew-house-cafe-sigma.vercel.app/visit): Directions on MM Alam Road, parking, holiday hours, Wi-Fi, and contact details.
+- [Privacy, Terms & Allergens](https://brew-house-cafe-sigma.vercel.app/legal): Privacy notice, PRA GST policy, and kitchen allergen guide.
+
+## Complete Reference
+- [llms-full.txt](https://brew-house-cafe-sigma.vercel.app/llms-full.txt): Full structured knowledge base including every menu item with PKR pricing, catering packages, and all FAQs.

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
 import { SITE_CONFIG, getLiveOpenStatus } from './data.js';
+import { applyPageSeo } from '../lib/seo.js';
 import { DoodleButton, PhotoMedallion, SectionEdge } from './Shapes.jsx';
 import { Reveal } from './Motion.jsx';
 
@@ -31,6 +32,10 @@ function readNfcReturnTarget() {
 export function HoneybunLayout({
   title,
   description,
+  seoPath,
+  robots,
+  canonicalPath,
+  schemas,
   showBirthdayPromo = false,
   footerTopColor = '#FBF4E8',
   children,
@@ -43,12 +48,16 @@ export function HoneybunLayout({
   const nfcReturn = useMemo(() => readNfcReturnTarget(), [location.pathname]);
 
   useEffect(() => {
-    if (title) document.title = `${title} — ${SITE_CONFIG.fullName}`;
-    if (description) {
-      const meta = document.querySelector('meta[name="description"]');
-      if (meta) meta.setAttribute('content', description);
-    }
-  }, [title, description]);
+    const resolvedPath = seoPath || location.pathname;
+    applyPageSeo({
+      pathname: resolvedPath,
+      title: seoPath ? undefined : (title ? `${title} — ${SITE_CONFIG.fullName}` : undefined),
+      description: seoPath ? undefined : description,
+      canonicalPath,
+      robots,
+      schemas,
+    });
+  }, [seoPath, location.pathname, title, description, canonicalPath, robots, schemas]);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -197,7 +206,7 @@ export function HoneybunLayout({
                       <div style={{ minWidth: 0 }}>
                         <span className="hb-qj-hero-kicker">Start Your Order</span>
                         <h2 className="hb-qj-hero-title">Live Table Menu</h2>
-                        <p className="hb-qj-hero-sub">Browse coffee, ramen &amp; pastries to order</p>
+                        <p className="hb-qj-hero-sub">Browse coffee, sandwiches &amp; pastries to order</p>
                       </div>
                       <span className="hb-qj-hero-arrow" aria-hidden="true">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

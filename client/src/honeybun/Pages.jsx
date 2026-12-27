@@ -12,6 +12,7 @@ import {
   getLiveOpenStatus,
 } from './data.js';
 import { HoneybunLayout } from './Layout.jsx';
+import { FaqSection } from './FaqSection.jsx';
 import { DoodleButton, PhotoMedallion, SectionEdge, StickerBadge } from './Shapes.jsx';
 import { HeroEntrance, Reveal, SpringCard } from './Motion.jsx';
 import { EnquiryForm } from './EnquiryForm.jsx';
@@ -36,8 +37,7 @@ export function HoneybunMenuPage() {
 
   return (
     <HoneybunLayout
-      title="Menu — What’s brewing today"
-      description="Freshly roasted espresso, iced lattes, specialty coffee, and warm bakery bites at Brew House Cafe in Gulberg III, Lahore."
+      seoPath="/menu"
       showBirthdayPromo
       footerTopColor="#FBF4E8"
     >
@@ -207,8 +207,7 @@ export function HoneybunMenuPage() {
 export function HoneybunCateringPage() {
   return (
     <HoneybunLayout
-      title="Events & Office Coffee"
-      description="Coffee flasks, iced latte crates, pastry boxes, and reserved group tables in Gulberg III, Lahore."
+      seoPath="/catering"
       showBirthdayPromo={false}
       footerTopColor="#FBF4E8"
     >
@@ -358,8 +357,7 @@ export function HoneybunVisitPage() {
 
   return (
     <HoneybunLayout
-      title="Visit — Come and say hello"
-      description="Find Brew House Cafe on MM Alam Road, Gulberg III, Lahore. Opening days, hours, Free 5G Wi-Fi, and directions."
+      seoPath="/visit"
       showBirthdayPromo={false}
       footerTopColor="#FBF4E8"
     >
@@ -545,6 +543,12 @@ export function HoneybunVisitPage() {
           </div>
         </div>
       </section>
+
+      <FaqSection
+        heading="Frequently asked questions"
+        lead="Everything guests ask before visiting MM Alam Road, Gulberg III — hours, Free 5G Wi-Fi, NFC/QR ordering, payments, and dietary options."
+        showCta={false}
+      />
     </HoneybunLayout>
   );
 }
@@ -555,8 +559,7 @@ export function HoneybunVisitPage() {
 export function HoneybunLegalPage() {
   return (
     <HoneybunLayout
-      title="Legal, Privacy & Allergy Policy"
-      description="Privacy notice, terms for table and event enquiries, and allergy policy for Brew House Cafe."
+      seoPath="/legal"
       showBirthdayPromo={false}
       footerTopColor="#FBF4E8"
     >
@@ -627,8 +630,10 @@ export function HoneybunLegalPage() {
 export function HoneybunNotFoundPage() {
   return (
     <HoneybunLayout
-      title="Page not found"
-      description="That page wandered off — head back to Brew House Cafe."
+      title="Page Not Found (404)"
+      description="That page could not be found — return to Brew House Cafe in Gulberg III, Lahore."
+      robots="noindex, nofollow"
+      schemas={[]}
       showBirthdayPromo={false}
       footerTopColor="#B83A2E"
     >
