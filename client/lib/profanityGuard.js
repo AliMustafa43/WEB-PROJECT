@@ -211,16 +211,16 @@ export function buildAbuseResponse({ profanityCount = 0, voiceLang = 'en-US', us
 }
 
 const MILD_BANTER_UR = [
-  'ہا ہا، لگتا ہے آج کیفین کی کمی بول رہی ہے! کوئی بات نہیں، ایک گھونٹ کافی پئیں، موڈ خود ہی خوشگوار ہو جائے گا۔',
-  'ارے بھائی، مجھے بھاڑ میں بھیج دیں گے تو آپ کی کافی کون بنائے گا؟ چلیں غصہ چھوڑیں، بتائیں کیا پلائیں؟',
-  'واہ، بڑا تیز مزاج ہے آج! بالکل ہمارے ڈبل ایسپریسو جیسا۔ چلیں مسکرائیں اور بتائیں کیا موڈ ہے؟',
-  'اچھا جی، ڈانٹ بھی پیار سے کھا لی! اب بتائیں، دل ٹھنڈا کرنے کے لیے آئس لاٹے چلے گی یا گرم کڑک چائے؟',
+  'ارے بھائی، مجھے بھاڑ میں بھیج کر خود کس کو آرڈر دیں گے—ایسپریسو مشین کو؟ چلیں غصہ چھوڑیں، بتائیں کیا پلائیں؟',
+  'واہ، اتنی کڑواہٹ تو ہمارے ڈبل ایسپریسو میں بھی نہیں ہوتی! چلیں آپ کے مزاج سے میچ کرتی کڑک چائے لاؤں یا کچھ میٹھا؟',
+  'لگتا ہے آج کافی کم اور نیند زیادہ کم ملی ہے! کوئی بات نہیں، میں برا نہیں مانتا—بس بتائیں آئس لاٹے چلے گی یا گرم چائے؟',
+  'بھائی، لاہور کے رش آور میں کاؤنٹر سنبھالنے والے کو اس سے زیادہ غصہ روز ملتا ہے! چلیں مسکرائیں، آج کیا پئیں گے؟',
 ];
 
 const MILD_BANTER_EN = [
-  "Haha, sounds like low-caffeine energy talking! Let me win you back—want something iced or a strong hot cup?",
-  "Oof, tough crowd at this table! Good thing my coffee is way smoother than my jokes—what can I pour for you?",
-  "Hey, if you send me away, who's going to make your coffee? Give me one shot to impress you—what's your vibe today?",
+  "Bold move telling the only guy between you and caffeine to back off—I respect the confidence! What am I pouring for you?",
+  "Ooh, spicier than our house roast! Don't worry, I've survived Lahore rush hour—your attitude is light work. Iced or hot?",
+  "Hey, if you send me away, who's going to make your coffee—the Wi-Fi router? Give me one shot to win you over.",
   "Fair enough, I'll take the roast—we roast beans all day anyway! Tell me what you're craving and I'll make it right.",
 ];
 

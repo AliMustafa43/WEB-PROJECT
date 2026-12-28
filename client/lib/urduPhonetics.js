@@ -154,7 +154,8 @@ const URDU_PHONETIC_FIXES = [
 
 /**
  * Normalizes LLM-generated Urdu text for BOTH visual chat bubbles and TTS:
- * fixes common LLM typos/calques (`کافے` -> `کیفے`, `شادی شادی` -> `خوب رونق`),
+ * fixes common LLM typos/calques (`کارک چائے` -> `کڑک چائے`, `لہور` -> `لاہور`,
+ * `سِر` -> `سر`, `کافے` -> `کیفے`, `شادی شادی` -> `خوب رونق`),
  * Arabic->Urdu codepoints, awkward grammar, and removes any stray Devanagari.
  */
 export function normalizeUrduDisplayText(raw) {
@@ -165,6 +166,11 @@ export function normalizeUrduDisplayText(raw) {
     .replace(/ى/g, 'ی')
     .replace(/ة/g, 'ہ')
     .replace(/کافے|کافہ/g, 'کیفے')
+    .replace(/کارک\s+چا[ئۓے]*/g, 'کڑک چائے')
+    .replace(/کڑک\s+چاے(?=$|[\s،۔؟!])/g, 'کڑک چائے')
+    .replace(/(^|[\s،۔؟!])چاے(?=$|[\s،۔؟!])/g, '$1چائے')
+    .replace(/(^|[\s،۔؟!])لہور(?=$|[\s،۔؟!])/g, '$1لاہور')
+    .replace(/(^|[\s،۔؟!])سِر(?=$|[\s،۔؟!])/g, '$1سر')
     .replace(/شادی\s+شادی/g, 'خوب رونق')
     .replace(/آپ\s+کو\s+کچھ\s+پینے\s+کو\s+دل\s+کر\s+رہا/g, 'آپ کا کچھ پینے کا دل کر رہا')
     .replace(/آپ\s+کو\s+کچھ\s+کھانے\s+کو\s+دل\s+کر\s+رہا/g, 'آپ کا کچھ کھانے کا دل کر رہا')
@@ -236,36 +242,30 @@ export function refineUrduForTts(raw) {
 
 /**
  * Refines Pakistani Urdu text specifically for ElevenLabs `eleven_v3` (native Urdu support).
- * Keeps standard clean Urdu words untouched for natural human rhythm, converts digits/prices to
- * spoken Pakistani Urdu words, fixes LLM typos (`کافے` -> `کیفے`), and applies ONLY minimal
- * disambiguating aerab on greetings and known homographs so `eleven_v3` nails authentic Pakistani
- * pronunciation without sounding over-articulated or robotic.
+ * Keeps standard authentic Pakistani Urdu Nastaliq clean (NO Arabic damma `ُ` on السلام/الحمد/خوش
+ * which causes multilingual models to slip into Gulf Arabic accent!), converts digits/prices to
+ * spoken Pakistani Urdu words, fixes café brand phonetics (`بریو ہاؤس` -> `برو ہاؤس`), and applies
+ * ONLY essential homograph disambiguations (`مِلک`, `بِل`, `پِستہ`).
  */
 export function refineUrduForElevenLabs(raw) {
   let out = refineUrduForTts(raw)
-    // Remove combining aerab first so everyday words stay natural for eleven_v3
+    // Remove all combining Arabic diacritics first so eleven_v3 stays strictly in natural Pakistani Urdu accent
     .replace(/[\u064B-\u0652\u0670]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
-  // Re-apply ONLY high-value disambiguating aerab on greetings & ambiguous café homographs
-  const targetedAerab = [
-    [/السلام\s*علیکم/g, 'السلامُ علیکم'],
-    [/وعلیکم\s*السلام/g, 'وعلیکمُ السلام'],
-    [/الحمد\s*للہ|الحمدللہ/g, 'الحمدُ للہ'],
-    [/خوش\s+آمدید/g, 'خُوش آمدید'],
-    [/کیفے/g, 'کَیفے'],
-    [/گلبرگ/g, 'گُلبرگ'],
+  // Phonetic Pakistani Urdu polish + ONLY true homograph disambiguations
+  const targetedFixes = [
+    [/بریو\s+ہاؤس/g, 'برو ہاؤس'],
+    [/ایم،\s*ایم\s+عالم/g, 'ایم ایم عالم'],
+    [/آئس\s+اسپینش\s+لاٹے/g, 'آئس سپینش لاٹے'],
     [/پستہ/g, 'پِستہ'],
-    [/مینو/g, 'مَینیو'],
-    [/کڑک/g, 'کَڑَک'],
-    [/پاس\s+ورڈ/g, 'پاس وَرڈ'],
     [/اوٹ\s+ملک/g, 'اوٹ مِلک'],
     [/آلمنڈ\s+ملک/g, 'آلمنڈ مِلک'],
     [/سویا\s+ملک/g, 'سویا مِلک'],
     [/(^|[\s،۔؟!])بل(?=$|[\s،۔؟!])/g, '$1بِل'],
   ];
-  for (const [re, replacement] of targetedAerab) {
+  for (const [re, replacement] of targetedFixes) {
     out = out.replace(re, replacement);
   }
   return out;

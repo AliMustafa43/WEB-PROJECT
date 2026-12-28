@@ -460,7 +460,7 @@ test('BaristaChat API: language detection, menu pre-filter, price normalization 
     latestUserText: 'sir kaisa padhate hain?',
     voiceLang: 'en-US',
   });
-  assert.match(promptTeacher, /PERSONALITY & LIVELINESS/);
+  assert.match(promptTeacher, /PERSONALITY & SHARP HUMOR/);
   assert.match(promptTeacher, /ACTIVE TOPIC HINT \(teacher_or_sir\)/);
 
   // Prompt builder allows polite recovery even after prior warnings
@@ -712,14 +712,17 @@ test('UrduPhonetics: number-to-words, display normalization, ElevenLabs & Fish A
   assert.equal(numberToUrduWords(1250), 'ایک ہزار دو سو پچاس');
 
   assert.equal(normalizeUrduDisplayText('کافے میں شادی شادی ہے हाल'), 'کیفے میں خوب رونق ہے');
+  assert.equal(normalizeUrduDisplayText('لہور میں سِر کے لیے کارک چائے'), 'لاہور میں سر کے لیے کڑک چائے');
 
   const ttsUr = refineUrduForTts('ہمارا بل 650 روپے ہے، پستہ لاٹے لیں۔');
   assert.match(ttsUr, /چھ سو پچاس روپے/);
   assert.match(ttsUr, /بِل/);
   assert.match(ttsUr, /پِستہ/);
 
-  const elevenUr = refineUrduForElevenLabs('السلام علیکم! بل 650 روپے ہے۔');
-  assert.match(elevenUr, /السلامُ علیکم/);
+  const elevenUr = refineUrduForElevenLabs('السلام علیکم! بریو ہاؤس کا بل 650 روپے ہے۔');
+  assert.match(elevenUr, /السلام علیکم/);
+  assert.doesNotMatch(elevenUr, /السلامُ/, 'Should avoid Arabic damma so eleven_v3 keeps Pakistani Urdu accent');
+  assert.match(elevenUr, /برو ہاؤس/);
   assert.match(elevenUr, /بِل/);
 
   const fishUr = refineUrduForFishAudio('السلام علیکم! بل 650 روپے ہے۔');

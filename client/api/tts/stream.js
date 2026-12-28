@@ -16,16 +16,18 @@ export const config = {
   runtime: 'edge',
 };
 
-const DEFAULT_ELEVENLABS_VOICE_ID = 'iP95p4xoKVk53GoZ742B'; // Chris — natural conversational male
+const DEFAULT_ELEVENLABS_VOICE_ID = 'iP95p4xoKVk53GoZ742B'; // Chris — natural conversational male (English)
+const DEFAULT_ELEVENLABS_URDU_VOICE_ID = '3T5Zbv3ekfwIvj6wyRNC'; // Ahmad — native Pakistani Urdu conversational male!
 const DEFAULT_ELEVENLABS_EN_MODEL_ID = 'eleven_flash_v2_5'; // Ultra-low-latency (~75ms inference) for English!
 const DEFAULT_ELEVENLABS_UR_MODEL_ID = 'eleven_v3'; // Native Urdu (70+ languages) + authentic Pakistani cadence!
 const DEFAULT_FISH_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
-const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
+const DEFAULT_FISH_URDU_VOICE_ID = '7a3572d4ca954981a2d605d7b362dcfc'; // حمزہ Hamza — native Pakistani Urdu conversational male!
 const URDU_CHAR_RE = /[\u0600-\u06FF]/g;
 
 let cachedWorkingFishModel = null;
 let cachedWorkingElevenEnModel = null;
 let cachedWorkingElevenUrModel = null;
+let cachedWorkingElevenUrVoiceId = null;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -172,7 +174,7 @@ export default async function handler(req) {
   const url = new URL(req.url);
   const elevenKey = process.env.ELEVENLABS_API_KEY || process.env.XI_API_KEY || '';
   const elevenVoiceId = process.env.ELEVENLABS_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID;
-  const elevenUrduVoiceId = process.env.ELEVENLABS_URDU_VOICE_ID || elevenVoiceId;
+  const elevenUrduVoiceId = process.env.ELEVENLABS_URDU_VOICE_ID || DEFAULT_ELEVENLABS_URDU_VOICE_ID;
   const explicitElevenModel = process.env.ELEVENLABS_MODEL_ID || '';
   const defaultElevenEnModel = explicitElevenModel || DEFAULT_ELEVENLABS_EN_MODEL_ID;
   const defaultElevenUrModel = explicitElevenModel || DEFAULT_ELEVENLABS_UR_MODEL_ID;
@@ -187,8 +189,9 @@ export default async function handler(req) {
   if (url.searchParams.get('warm') === '1' || url.searchParams.get('warm') === 'true') {
     const activeProvider = elevenKey ? 'elevenlabs' : (apiKey ? 'fish-audio' : 'edge-neural-fallback');
     const activeEngine = elevenKey
-      ? `elevenlabs-${cachedWorkingElevenEnModel || defaultElevenEnModel}`
-      : (apiKey ? `fish-audio-${cachedWorkingFishModel || defaultModel}` : 'edge-neural-fallback');
+      ? `elevenlabs-${cachedWorkingElevenEnModel || defaultElevenEnModel}-pk2`
+      : (apiKey ? `fish-audio-${cachedWorkingFishModel || defaultModel}-pk2` : 'edge-neural-fallback');
+    const activeUrVoice = cachedWorkingElevenUrVoiceId || elevenUrduVoiceId;
     return new Response(
       JSON.stringify({
         ok: true,
@@ -202,12 +205,12 @@ export default async function handler(req) {
         hasUrduFishVoice: hasAnyStreamProvider,
         monotonicProsody: true,
         elevenLabsVoiceId: elevenVoiceId,
-        elevenLabsUrduVoiceId: elevenUrduVoiceId,
+        elevenLabsUrduVoiceId: activeUrVoice,
         urduEngine: elevenKey
           ? `elevenlabs-${cachedWorkingElevenUrModel || defaultElevenUrModel}-ur`
           : (apiKey ? `fish-audio-${cachedWorkingFishModel || defaultModel}-ur` : 'ms-ur-PK-AsadNeural'),
         voiceId: elevenKey ? elevenVoiceId : voiceId,
-        urduVoiceId: elevenKey ? elevenUrduVoiceId : urduVoiceId,
+        urduVoiceId: elevenKey ? activeUrVoice : urduVoiceId,
         engine: activeEngine,
       }),
       {
@@ -253,47 +256,64 @@ export default async function handler(req) {
 
   let elevenFallbackReason = '';
 
-  // 1. Primary: ElevenLabs unified Chris voice — `eleven_flash_v2_5` (~75ms) for English, `eleven_v3` (native Urdu) for Urdu!
+  // 1. Primary: ElevenLabs — native Pakistani Urdu male Ahmad (`3T5Zbv3ekfwIvj6wyRNC`) on `eleven_v3` for Urdu
+  //    (with safe cached fallback to Chris if key restricts library voices), and fast `eleven_flash_v2_5` for English!
   if (elevenKey) {
-    const activeElevenVoice = isUrdu ? elevenUrduVoiceId : elevenVoiceId;
+    const elevenVoices = isUrdu
+      ? Array.from(new Set([cachedWorkingElevenUrVoiceId, elevenUrduVoiceId, elevenVoiceId].filter(Boolean)))
+      : [elevenVoiceId];
     const elevenModels = isUrdu
       ? Array.from(new Set([cachedWorkingElevenUrModel, explicitElevenModel, 'eleven_v3', 'eleven_multilingual_v2', 'eleven_flash_v2_5'].filter(Boolean)))
       : Array.from(new Set([cachedWorkingElevenEnModel, explicitElevenModel, 'eleven_flash_v2_5', 'eleven_v3', 'eleven_multilingual_v2'].filter(Boolean)));
-    for (const modelId of elevenModels) {
-      try {
-        const elRes = await fetchElevenLabsStreamWithRetry(elevenPrepared, elevenKey, activeElevenVoice, modelId, req.signal, isUrdu);
-        if (elRes.ok && elRes.body) {
-          if (isUrdu) cachedWorkingElevenUrModel = modelId;
-          else cachedWorkingElevenEnModel = modelId;
-          return new Response(elRes.body, {
-            status: 200,
-            headers: {
-              ...corsHeaders,
-              'Content-Type': 'audio/mpeg',
-              'Cache-Control': cacheHeader,
-              'X-Accel-Buffering': 'no',
-              'X-Voice-Engine': `elevenlabs-${modelId}${isUrdu ? '-ur' : ''}`,
-              'X-Voice-Lang': isUrdu ? 'ur-PK' : 'en-US',
-              ...(elevenFallbackReason ? { 'X-ElevenLabs-Fallback': elevenFallbackReason } : {}),
-            },
-          });
-        }
-        let errCode = '';
+
+    let stopEleven = false;
+    for (const activeElevenVoice of elevenVoices) {
+      if (stopEleven) break;
+      for (const modelId of elevenModels) {
         try {
-          const errJson = await elRes.json();
-          errCode = String(errJson?.detail?.status || errJson?.detail?.code || errJson?.error || '').slice(0, 64);
-        } catch { /* ignore */ }
-        elevenFallbackReason = `${modelId}:${elRes.status}${errCode ? `:${errCode}` : ''}`;
-        // Stop retrying ElevenLabs models only if auth/quota/rate-limit failed (401/402/429);
-        // allow 400/403/404 model-level rejections to fall through cleanly to eleven_multilingual_v2!
-        if (elRes.status === 401 || elRes.status === 402 || elRes.status === 429) {
-          break;
+          const elRes = await fetchElevenLabsStreamWithRetry(elevenPrepared, elevenKey, activeElevenVoice, modelId, req.signal, isUrdu);
+          if (elRes.ok && elRes.body) {
+            if (isUrdu) {
+              cachedWorkingElevenUrModel = modelId;
+              cachedWorkingElevenUrVoiceId = activeElevenVoice;
+            } else {
+              cachedWorkingElevenEnModel = modelId;
+            }
+            return new Response(elRes.body, {
+              status: 200,
+              headers: {
+                ...corsHeaders,
+                'Content-Type': 'audio/mpeg',
+                'Cache-Control': cacheHeader,
+                'X-Accel-Buffering': 'no',
+                'X-Voice-Engine': `elevenlabs-${modelId}${isUrdu ? '-ur' : ''}`,
+                'X-Voice-Lang': isUrdu ? 'ur-PK' : 'en-US',
+                'X-Voice-Id': activeElevenVoice,
+                ...(elevenFallbackReason ? { 'X-ElevenLabs-Fallback': elevenFallbackReason } : {}),
+              },
+            });
+          }
+          let errCode = '';
+          try {
+            const errJson = await elRes.json();
+            errCode = String(errJson?.detail?.status || errJson?.detail?.code || errJson?.error || '').slice(0, 64);
+          } catch { /* ignore */ }
+          elevenFallbackReason = `${modelId}:${elRes.status}${errCode ? `:${errCode}` : ''}`;
+          // Stop retrying ElevenLabs completely if auth/quota/rate-limit failed (401/402/429)
+          if (elRes.status === 401 || elRes.status === 402 || elRes.status === 429) {
+            stopEleven = true;
+            break;
+          }
+          // If the voice ID itself was rejected (404 voice_not_found / 403), skip to next fallback voice immediately
+          if (elRes.status === 404 || /voice/i.test(errCode)) {
+            break;
+          }
+        } catch {
+          if (req.signal?.aborted) {
+            return new Response(null, { status: 499 });
+          }
+          elevenFallbackReason = `${modelId}:network_error`;
         }
-      } catch {
-        if (req.signal?.aborted) {
-          return new Response(null, { status: 499 });
-        }
-        elevenFallbackReason = `${modelId}:network_error`;
       }
     }
   }
