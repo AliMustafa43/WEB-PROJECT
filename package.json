@@ -11,6 +11,7 @@
     "install:all": "npm install && npm install --prefix server && npm install --prefix client",
     "seed": "npm run seed --prefix server",
     "build": "npm run build --prefix client",
+    "test": "npm test --prefix client",
     "start": "npm start --prefix server",
     "audit": "npm audit && npm audit --prefix server && npm audit --prefix client"
   },

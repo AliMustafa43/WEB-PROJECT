@@ -1,5 +1,13 @@
 import { idOf } from './constants.js';
-import { buildAbuseResponse, containsProfanityOrAbuse } from '../../lib/profanityGuard.js';
+import {
+  buildAbuseResponse,
+  buildMildBanterResponse,
+  classifyAbuse,
+} from '../../lib/profanityGuard.js';
+import {
+  buildLivelyConversationalReply,
+  findCustomTopicMatch,
+} from '../../lib/baristaPersona.js';
 
 export const GREETING_LINE =
   'Assalamu Alaikum! My name is Hasan, and I can help you pick a great coffee or bite at Brew House. What are you in the mood for today?';
@@ -41,7 +49,7 @@ const SENSORY_NOTES = [
 ];
 
 const URDU_SCRIPT_RE = /[\u0600-\u06FF\u0900-\u097F]/;
-const ROMAN_URDU_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|ho|hoon|hun|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|chahie|batao|bataiye|dikhao|theek|kuch|mein|aur|sunao|halchal|haal|kaisa|kaisi|kaise|kese|thanda|thandi|garam|pilao|peena|peene|khana|khane|bhook|bhookh|thak|gaya|gayi|acha|achha|shukriya|shukria|jazakallah|salam|assalam|walaikum|wsalam|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|lagta|meetha|meethi|kitne|kitna|kitnay|qeemat|sasta|sasti|bulao|mangwana|mangwa|le\s*aao|allah\s*hafiz|khuda\s*hafiz|nashta|kahan|kidhar)\b/i;
+const ROMAN_URDU_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|ho|hoon|hun|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|chahie|batao|bataiye|dikhao|theek|kuch|mein|aur|sunao|halchal|haal|kaisa|kaisi|kaise|kese|thanda|thandi|garam|pilao|peena|peene|khana|khane|bhook|bhookh|thak|gaya|gayi|acha|achha|shukriya|shukria|jazakallah|salam|assalam|walaikum|wsalam|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|boht|bhot|lagta|meetha|meethi|kitne|kitna|kitnay|qeemat|sasta|sasti|bulao|mangwana|mangwa|le\s*aao|allah\s*hafiz|khuda\s*hafiz|nashta|kahan|kidhar|padhate|parhate|padhaate|parhaate|sikhate|ustad|ustaad|hamara|hamari|hamare|apna|apni|apne|raha|rahi|rahe|karna|karne|karta|karti|karte|hoga|hogi|honge|wala|wali|wale|thoda|thora|zyada|ziyada|kyun|kyu|lekin|magar|phir|aaj|kal|sirf|zabardast|kamaal|kamal|garmi|sardi|barish|baarish|shadi|shaadi|dost|dosto|chup|nikal|pagal|chawal|bewakoof|ghatiya|wahiyat|harami|kamina|kameena|kutta|kuttay|kutte|kanjar|lanat|beghairat|besharam|zaleel|latifa|lateefa|mazaq|mazak|tankhwah|umar|sote|insaan|mausam|mosam)\b/i;
 
 const URDU_MENU_NAMES = [
   [/iced spanish latte/i, 'آئس اسپینش لاٹے'],
@@ -117,8 +125,8 @@ function toUiCard(item) {
 }
 
 // Playful / joke / troll patterns — deflected warmly in 1 sentence with ZERO cards and ZERO dish names
-// (Explicit profanity/abuse is handled FIRST by profanityGuard.js!)
-const PLAYFUL_OR_TROLL_RE = /(?:^\s*(?:meow+|woof+|bark+|moo+|quack+|oink+|hehe+|haha+|lmao+|lol+|bruh|bro+|yo+|sus|skibidi|sigma|rizz|69|420)\s*[!?.]*$|\b(?:eat\s+you|eat\s+me|eat\s+hasan|bite\s+you|marry\s+me|kiss\s+me|love\s+you|date\s+me|are\s+you\s+(?:real|human|single|alive|a\s+robot)|you\s+look\s+tasty|cook\s+yourself|fight\s+me|kill\s+you|punch\s+you|meow+|woof+)\b)/i;
+// (Explicit profanity/abuse & mild rudeness are handled FIRST by profanityGuard.js!)
+const PLAYFUL_OR_TROLL_RE = /(?:^\s*(?:meow+|woof+|bark+|moo+|quack+|oink+|hehe+|haha+|lmao+|lol+|bruh|bro+|yo+|sus|skibidi|sigma|rizz|69|420)\s*[!?.]*$|\b(?:eat\s+you|eat\s+me|eat\s+hasan|bite\s+you|marry\s+me|kiss\s+me|love\s+you|date\s+me|you\s+look\s+tasty|cook\s+yourself|fight\s+me|kill\s+you|punch\s+you|meow+|woof+)\b)/i;
 
 const UNCLEAR_AUDIO_RE = /^(?:[\s.,!?؟۔…\-_]+|u+h+|u+m+|h+m+|a+h+|e+r+|o+h+|[a-z])$/i;
 
@@ -270,7 +278,8 @@ export function parseNaturalIntent(text, basePrefs = {}) {
     SYNONYM_GROUPS.some((g) => g.trigger.test(q)),
   );
 
-  if (!isPlayfulOrTroll && !isUnclearAudio && !hasMenuOrActionRequest && !next.isAffirmative && !next.isNegative) {
+  const mentionsTeacherOrGuest = /\b(?:sir|teacher|professor|ma'?am|madam|ustad)\b|استاد|ٹیچر|پروفیسر|سر\s*کو/i.test(q);
+  if (!isPlayfulOrTroll && !isUnclearAudio && !hasMenuOrActionRequest && !next.isAffirmative && !next.isNegative && !mentionsTeacherOrGuest) {
     if (/(wa[\s-]*a?la[iy]kum|wala[iy]kum|وعلیکم\s*السلام)/i.test(q)) {
       next.isWaSalam = true;
     } else if (/(assalam[\s-]*[ou]?[\s-]*alaikum|aslam[\s-]*[ou]?[\s-]*alaikum|\bsalaa?m\b|\baoa\b|السلام\s*علیکم)/i.test(q)) {
@@ -281,7 +290,7 @@ export function parseNaturalIntent(text, basePrefs = {}) {
       next.isGreeting = true;
     } else if (/(who\s*are\s*you|your\s*name|what\s*can\s*you\s*do|tum\s*kaun|aap\s*kaun|kaun\s*ho)/i.test(q)) {
       next.isWhoAreYou = true;
-    } else if (/\b(thanks?|thank\s*you|thx|ty|shukriya|shukria|jazak\s*allah|great|awesome|cool|nice|good\s*job|bye|goodbye|allah\s*hafiz)\b|شکریہ|اللہ حافظ/i.test(q)) {
+    } else if (/^(?:thanks?|thank\s*you|thx|ty|shukriya|shukria|jazak\s*allah|bye|goodbye|allah\s*hafiz|khuda\s*hafiz|شکریہ|جزاک\s*اللہ|اللہ\s*حافظ)[\s!.,?؟۔]*$/i.test(q) || /\b(thanks?|thank\s*you|thx|shukriya|shukria|jazak\s*allah|goodbye|allah\s*hafiz|khuda\s*hafiz)\b|شکریہ|اللہ حافظ/i.test(q)) {
       next.isThanksOrBye = true;
     }
   }
@@ -293,10 +302,12 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
   const available = (items || []).filter((it) => it.available !== false && it.isAvailable !== false);
   const {
     offset = 0,
+    turnSeed = 0,
     basketCount = 0,
     basketTotal = 0,
     profanityCount = 0,
     voiceLang = 'en-US',
+    extraTopics = [],
   } = context;
   const cleaned = String(rawPrompt || '').trim();
   const q = cleaned.toLowerCase();
@@ -319,11 +330,18 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
   });
 
   // =========================================================================
-  // 0. PROFANITY & ABUSE GUARDRAIL (English, Urdu, Roman Urdu)
+  // 0. TIERED PROFANITY, GALIYAN & MILD RUDENESS GUARDRAIL (EN / UR / Roman)
   // =========================================================================
-  if (containsProfanityOrAbuse(cleaned)) {
+  const abuseCheck = classifyAbuse(cleaned);
+  if (abuseCheck.severity === 'severe') {
     return {
-      ...buildAbuseResponse({ profanityCount, voiceLang, userText: cleaned }),
+      ...buildAbuseResponse({ profanityCount, voiceLang, userText: cleaned, turnSeed }),
+      inferred,
+    };
+  }
+  if (abuseCheck.severity === 'mild') {
+    return {
+      ...buildMildBanterResponse({ voiceLang, userText: cleaned, turnSeed }),
       inferred,
     };
   }
@@ -474,6 +492,32 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
         ? `ہمارے مینو میں ${available.length} تازہ کیفے آئٹمز ہیں، جن میں اسپیشلٹی کافی، ٹھنڈی کافی، چائے، سینڈوچز اور بیکری پیسٹریز شامل ہیں۔ آپ کیا پسند کریں گے؟`
         : `We serve ${available.length} fresh café items across specialty coffee, iced coffee, chai, artisan sandwiches, and bakery pastries. What sounds good right now?`
     );
+  }
+
+  // =========================================================================
+  // 2B. LIVELY CAFE-WAITER CUSTOM & OFF-TOPIC BANTER (teacher, presentation,
+  //     jokes, compliments, cricket, life, personal questions — zero cards!)
+  // =========================================================================
+  const hasExplicitMenuOrderIntent = Boolean(
+    inferred.wantsFood || inferred.wantsBakery || inferred.wantsCoffee || inferred.wantsTea ||
+    inferred.wantsCheap || inferred.wantsPopular || inferred.wantsAnother ||
+    inferred.isPriceQuery || inferred.isPersonalPick || inferred.maxPrice ||
+    inferred.explicitTemp || inferred.explicitFlavor ||
+    SYNONYM_GROUPS.some((g) => g.trigger.test(q)),
+  );
+  if (!hasExplicitMenuOrderIntent) {
+    const customTopic = findCustomTopicMatch(cleaned, extraTopics);
+    if (customTopic) {
+      return {
+        ...buildLivelyConversationalReply({
+          userText: cleaned,
+          isUrdu,
+          turnSeed,
+          extraTopics,
+        }),
+        inferred,
+      };
+    }
   }
 
   if (available.length === 0) {
@@ -634,12 +678,15 @@ export function runBaristaBrain(items = [], prefs = {}, rawPrompt = '', context 
   );
 
   if (!hasAnyPreferenceSignal) {
-    return chatOnly(
-      'small_talk',
-      isUrdu
-        ? 'جی ضرور! بتائیں آج کچھ گرم پینا چاہیں گے، ٹھنڈی کافی، یا کچن سے کچھ تازہ کھانا؟'
-        : 'I would love to help! Are you in the mood for something hot, iced, or a fresh bite from the kitchen?'
-    );
+    return {
+      ...buildLivelyConversationalReply({
+        userText: cleaned,
+        isUrdu,
+        turnSeed,
+        extraTopics,
+      }),
+      inferred,
+    };
   }
 
   // =========================================================================

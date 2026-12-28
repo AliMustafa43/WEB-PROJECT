@@ -1,8 +1,14 @@
 import {
   buildAbuseResponse,
+  buildMildBanterResponse,
+  classifyAbuse,
   containsExtremeHateOrSlurs,
   isStiffSafetyRefusal,
 } from '../lib/profanityGuard.js';
+import {
+  buildLivelyConversationalReply,
+  buildLivelyWaiterPromptBlock,
+} from '../lib/baristaPersona.js';
 import { normalizeUrduDisplayText } from '../lib/urduPhonetics.js';
 
 /**
@@ -173,9 +179,9 @@ function toUrduMenuName(name) {
 
 const URDU_SCRIPT_DETECT_RE = /[\u0600-\u06FF]/;
 const DEVANAGARI_DETECT_RE = /[\u0900-\u097F]/;
-const ROMAN_URDU_DETECT_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|ho|hoon|hun|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|chahie|batao|bataiye|dikhao|theek|kuch|mein|aur|sunao|halchal|haal|kaisa|kaisi|kaise|kese|thanda|thandi|garam|pilao|peena|peene|khana|khane|bhook|bhookh|thak|gaya|gayi|acha|achha|shukriya|shukria|jazakallah|salam|assalam|walaikum|wsalam|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|lagta|meetha|meethi|kitne|kitna|kitnay|qeemat|sasta|sasti|bulao|mangwana|mangwa|le\s*aao|allah\s*hafiz|khuda\s*hafiz|nashta|kahan|kidhar)\b/i;
+const ROMAN_URDU_DETECT_RE = /\b(?:tum|aap|yaar|bhai|bhaar|jao|karo|kya|kia|hai|hain|ho|hoon|hun|nahi|nai|mujhe|mera|meri|teri|tera|chahiye|chahie|batao|bataiye|dikhao|theek|kuch|mein|aur|sunao|halchal|haal|kaisa|kaisi|kaise|kese|thanda|thandi|garam|pilao|peena|peene|khana|khane|bhook|bhookh|thak|gaya|gayi|acha|achha|shukriya|shukria|jazakallah|salam|assalam|walaikum|wsalam|scene|haan|hanji|bilkul|dafa|bakwas|chalo|abhi|bohat|bahut|boht|bhot|lagta|meetha|meethi|kitne|kitna|kitnay|qeemat|sasta|sasti|bulao|mangwana|mangwa|le\s*aao|allah\s*hafiz|khuda\s*hafiz|nashta|kahan|kidhar|padhate|parhate|padhaate|parhaate|sikhate|ustad|ustaad|hamara|hamari|hamare|apna|apni|apne|raha|rahi|rahe|karna|karne|karta|karti|karte|hoga|hogi|honge|wala|wali|wale|thoda|thora|zyada|ziyada|kyun|kyu|lekin|magar|phir|aaj|kal|sirf|zabardast|kamaal|kamal|garmi|sardi|barish|baarish|shadi|shaadi|dost|dosto|chup|nikal|pagal|chawal|bewakoof|ghatiya|wahiyat|harami|kamina|kameena|kutta|kuttay|kutte|kanjar|lanat|beghairat|besharam|zaleel|latifa|lateefa|mazaq|mazak|tankhwah|umar|sote|insaan|mausam|mosam)\b/i;
 
-function detectReplyLang(userText, voiceLang = 'en-US') {
+export function detectReplyLang(userText, voiceLang = 'en-US') {
   const raw = String(userText || '').trim();
   if (URDU_SCRIPT_DETECT_RE.test(raw)) return 'ur';
   if (DEVANAGARI_DETECT_RE.test(raw)) return 'ur';
@@ -188,7 +194,7 @@ function detectReplyLang(userText, voiceLang = 'en-US') {
  * Zero-Latency Top-15 Common Cafe Query Cache (~5ms JSON + Edge CDN-cached MP3 audio!).
  * Returns a fully structured bilingual (natural English or natural Pakistani Urdu) response.
  */
-function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceLang = 'en-US') {
+export function matchCommonCafeCache(rawMessage, menuSummary, tableContext = {}, voiceLang = 'en-US') {
   const key = normalizeQueryKey(rawMessage);
   if (!key || key.length > 72) return null;
 
@@ -609,7 +615,7 @@ const CATEGORY_HINTS = [
   { re: /non.?coffee/i, cats: ['tea & chai', 'sandwiches & toast', 'bakery & pastries'] },
 ];
 
-function selectRelevantMenuItems(userMessage, safeMenu, limit = 12) {
+export function selectRelevantMenuItems(userMessage, safeMenu, limit = 12) {
   if (!Array.isArray(safeMenu) || safeMenu.length === 0) return [];
   const raw = String(userMessage || '').trim();
   if (!raw || !MENU_SIGNAL_RE.test(raw)) {
@@ -720,16 +726,17 @@ function extractPartialSpokenReply(rawBuf) {
   return { text: out, complete };
 }
 
-function normalizeStructuredResponse(parsed, menuSummary = [], opts = {}) {
+export function normalizeStructuredResponse(parsed, menuSummary = [], opts = {}) {
   const { profanityCount = 0, voiceLang = 'en-US', userText = '' } = opts;
   const replyLang = detectReplyLang(userText, voiceLang);
+  const isUrdu = replyLang === 'ur';
 
   if (!parsed || typeof parsed !== 'object') {
     return {
       intent: 'unclear_audio',
       show_barista_pick: false,
       replyLang,
-      spoken_reply: replyLang === 'ur'
+      spoken_reply: isUrdu
         ? 'معذرت، آواز تھوڑی کم آئی—کیا آپ دوبارہ فرما دیں گے؟'
         : 'Sorry, the espresso steamer got loud for a second—mind saying that again?',
       ui_cards: [],
@@ -744,13 +751,14 @@ function normalizeStructuredResponse(parsed, menuSummary = [], opts = {}) {
   const intent = ALLOWED_INTENTS.has(rawIntent) ? rawIntent : 'small_talk';
   const rawAction = String(parsed.action || 'none').trim().toLowerCase();
   const action = ALLOWED_ACTIONS.has(rawAction) ? rawAction : 'none';
+  const abuseTier = classifyAbuse(userText);
 
   if (intent === 'abusive_or_profanity') {
     const abuseFallback = buildAbuseResponse({ profanityCount, voiceLang, userText });
     const candidateReply = normalizeSpokenPrices(parsed.spoken_reply || parsed.reply || '', replyLang);
     const useCandidate =
       candidateReply.length >= 10
-      && candidateReply.length <= 200
+      && candidateReply.length <= 220
       && !isStiffSafetyRefusal(candidateReply)
       && !containsExtremeHateOrSlurs(candidateReply);
 
@@ -762,12 +770,31 @@ function normalizeStructuredResponse(parsed, menuSummary = [], opts = {}) {
     };
   }
 
-  const spoken_reply = normalizeSpokenPrices(
-    parsed.spoken_reply || parsed.reply || (replyLang === 'ur'
+  let spoken_reply = normalizeSpokenPrices(
+    parsed.spoken_reply || parsed.reply || (isUrdu
       ? 'السلام علیکم! بتائیں آج کافی یا کھانے میں کیا لینا پسند کریں گے؟'
       : 'Hey! What kind of coffee or bite are you vibing with today?'),
     replyLang
   );
+
+  // Rescue ANY stiff/robotic AI safety refusal so Hasan NEVER breaks lively waiter character!
+  if (isStiffSafetyRefusal(spoken_reply) || containsExtremeHateOrSlurs(spoken_reply)) {
+    if (abuseTier.severity === 'mild') {
+      return buildMildBanterResponse({ voiceLang, userText });
+    }
+    const rescued = buildLivelyConversationalReply({ userText, isUrdu });
+    return {
+      intent: rescued.intent,
+      show_barista_pick: false,
+      replyLang,
+      spoken_reply: rescued.spoken_reply,
+      ui_cards: [],
+      pairing: null,
+      addToCart: null,
+      action: 'none',
+      skip_tts: false,
+    };
+  }
 
   if (NO_PICK_INTENTS.has(intent)) {
     return {
@@ -826,7 +853,7 @@ function normalizeStructuredResponse(parsed, menuSummary = [], opts = {}) {
   };
 }
 
-function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCount, basketTotal, profanityCount, latestUserText, voiceLang }) {
+export function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCount, basketTotal, profanityCount, latestUserText, voiceLang }) {
   const replyLang = detectReplyLang(latestUserText, voiceLang);
   const langRules = replyLang === 'ur'
     ? [
@@ -850,15 +877,18 @@ function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, basketCoun
     ? `MATCHING MENU ([id] Name | PKR | Category):\n${filteredMenu.map((m) => `[${m.id || m.name}] ${m.name} | ${m.price} | ${m.category}`).join('\n')}`
     : 'NO MENU ITEMS NEEDED FOR THIS TURN (return ui_cards: [] and show_barista_pick: false).';
 
-  const abuseLine = Number(profanityCount) >= 2
-    ? 'ABUSE ESCALATION: Guest was abusive repeatedly. Reply under 12 words firmly, intent:"abusive_or_profanity", show_barista_pick:false, ui_cards:[], skip_tts:true.'
-    : 'For attitude, roasting, or jokes (e.g., "tum bhaar mein jao", "shut up", "meow"), defuse with charm & cafe humor—NEVER give robotic lectures and NEVER push ui_cards unless asked.';
+  const abuseLine = Number(profanityCount) >= 1
+    ? 'ABUSE POLICY: Guest had a prior profanity warning. ONLY if this new message is abusive again, reply firmly under 12 words with intent:"abusive_or_profanity", show_barista_pick:false, ui_cards:[], skip_tts:true. If they are polite now, welcome them warmly and serve normally!'
+    : 'BANTER & ATTITUDE: For mild attitude, roasting, or jokes (e.g., "tum bhaar mein jao", "shut up", "dafa ho", "bakwas", "meow"), defuse with playful Lahori café charm and humor (intent:"playful_or_troll", ui_cards:[])—NEVER give robotic lectures.';
+
+  const waiterPersonaBlock = buildLivelyWaiterPromptBlock({ userText: latestUserText });
 
   return [
-    'You are Hasan, witty warm head barista at Brew House Cafe (MM Alam Rd, Lahore; open 8AM–11:30PM).',
+    'You are Hasan, a lively, witty, warm-hearted head barista and café waiter at Brew House Cafe (MM Alam Rd, Lahore; open 8AM–11:30PM).',
     `Wi-Fi: "${wifiSsid}" / "${wifiPass}". Basket: ${basketCount} items (${basketTotal} PKR).`,
     langRules,
-    'LENGTH: spoken_reply MUST be 1 crisp, natural spoken sentence (~10–15 words max) for fast voice playback.',
+    waiterPersonaBlock,
+    'LENGTH: spoken_reply MUST be 1–2 crisp, lively spoken sentences (~12–26 words max) so you sound genuinely human while staying snappy for voice playback.',
     abuseLine,
     menuBlock,
     'Return STRICT JSON ONLY with "spoken_reply" FIRST:',
@@ -1067,7 +1097,7 @@ export default async function handler(req, res) {
     voiceLang,
   });
 
-  const canEarlyEmitSpeech = Number(profanityCount) < 2;
+  const canEarlyEmitSpeech = Number(profanityCount) < 1;
 
   if (wantsSse) {
     res.statusCode = 200;
@@ -1094,7 +1124,7 @@ export default async function handler(req, res) {
       lruSet(cacheKey, outPayload);
     }
     if (wantsSse) {
-      if (!emittedAnyChunk && canEarlyEmitSpeech && !outPayload.skip_tts && !outPayload.fallback && outPayload.spoken_reply) {
+      if (!emittedAnyChunk && !outPayload.skip_tts && !outPayload.fallback && outPayload.spoken_reply) {
         writeSseEvent(res, 'speech_chunk', { sentence: outPayload.spoken_reply, index: 0, done: true, lang });
       }
       writeSseEvent(res, 'final', outPayload);
@@ -1127,8 +1157,8 @@ export default async function handler(req, res) {
                 contents,
                 generationConfig: {
                   responseMimeType: 'application/json',
-                  temperature: 0.72,
-                  maxOutputTokens: 185,
+                  temperature: 0.78,
+                  maxOutputTokens: 300,
                   thinkingConfig: { thinkingBudget: 0 },
                 },
               }),
@@ -1166,8 +1196,8 @@ export default async function handler(req, res) {
           apiKey: openaiKey,
           body: {
             model,
-            temperature: 0.7,
-            max_tokens: 145,
+            temperature: 0.76,
+            max_tokens: 260,
             response_format: { type: 'json_object' },
             messages,
           },
@@ -1196,8 +1226,8 @@ export default async function handler(req, res) {
       for (const model of ['qwen/qwen3.8-27b', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b']) {
         const body = {
           model,
-          temperature: 0.7,
-          max_tokens: 145,
+          temperature: 0.76,
+          max_tokens: 260,
           response_format: { type: 'json_object' },
           messages,
         };
