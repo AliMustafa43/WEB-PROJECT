@@ -8,6 +8,7 @@ import {
 import {
   buildLivelyConversationalReply,
   buildLivelyWaiterPromptBlock,
+  findCustomTopicMatch,
 } from '../lib/baristaPersona.js';
 import { normalizeUrduDisplayText } from '../lib/urduPhonetics.js';
 
@@ -1063,8 +1064,33 @@ export default async function handler(req, res) {
     return sendInstant({ fallback: false, engine: 'cache:common', cached: true, ...commonHit });
   }
 
-  // 2. Warm-isolate LRU cache for repeated standalone non-stateful queries (scoped by replyLang)
+  // 1b. Instant Curated Sharp-Humor & Lahori Waiter Banter (~5ms, authentic Pakistani Urdu + sharp punchlines!)
+  // Handles jokes, teacher/Sir, presentation/viva, mild roasting, cricket, weather, heartbreak, and personal banter
+  // directly whenever the guest did NOT ask for a menu item/order—eliminating awkward LLM Urdu translations and saving ~1.2s!
   const cleanHistory = sanitizeHistory(history);
+  const hasMenuSignal = MENU_SIGNAL_RE.test(cleanUserMessage);
+  if (!hasMenuSignal) {
+    const abuseTier = classifyAbuse(cleanUserMessage);
+    if (abuseTier.severity === 'mild') {
+      const witty = buildMildBanterResponse({
+        voiceLang,
+        userText: cleanUserMessage,
+        turnSeed: cleanHistory.length,
+      });
+      return sendInstant({ fallback: false, engine: 'persona:banter', ...witty });
+    }
+    const curatedTopic = findCustomTopicMatch(cleanUserMessage);
+    if (curatedTopic) {
+      const wittyReply = buildLivelyConversationalReply({
+        userText: cleanUserMessage,
+        isUrdu: replyLang === 'ur',
+        turnSeed: cleanHistory.length,
+      });
+      return sendInstant({ fallback: false, engine: `persona:${curatedTopic.id}`, ...wittyReply });
+    }
+  }
+
+  // 2. Warm-isolate LRU cache for repeated standalone non-stateful queries (scoped by replyLang)
   const isStatefulQuery = /\b(basket|cart|bag|order|bill|total|check|tab|wifi|wi-fi|password|table|my|mine|how much|kitna|hisab|mera|meri|add|remove)\b/i.test(cleanUserMessage);
   const cacheKey = cleanHistory.length <= 1 && !isStatefulQuery
     ? `${replyLang}::${normalizeQueryKey(cleanUserMessage)}`

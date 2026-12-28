@@ -16,7 +16,6 @@ const EDGE_URDU_VOICE = 'ur-PK-AsadNeural';
 const EDGE_EN_PRIMARY = 'en-US-BrianMultilingualNeural';
 const EDGE_PROSODY = { rate: '-4%', pitch: 'default' };
 const DEFAULT_ELEVENLABS_VOICE_ID = 'iP95p4xoKVk53GoZ742B';
-const DEFAULT_ELEVENLABS_URDU_VOICE_ID = '3T5Zbv3ekfwIvj6wyRNC'; // Ahmad — native Pakistani Urdu male
 const DEFAULT_ELEVENLABS_MODEL_ID = 'eleven_v3';
 const DEFAULT_FISH_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const DEFAULT_FISH_URDU_VOICE_ID = '7a3572d4ca954981a2d605d7b362dcfc'; // حمزہ Hamza — native Pakistani Urdu male
@@ -74,7 +73,7 @@ async function openElevenLabsStream(text, apiKey, voiceId, isUrdu = false) {
           language_code: isUrdu ? 'ur' : 'en',
           voice_settings: {
             stability: 0.5,
-            similarity_boost: 0.78,
+            similarity_boost: isUrdu ? 0.58 : 0.78,
           },
         }
       : {
@@ -278,7 +277,7 @@ export default async function handler(req, res) {
 
   const elevenKey = process.env.ELEVENLABS_API_KEY || process.env.XI_API_KEY || '';
   const elevenVoiceId = process.env.ELEVENLABS_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID;
-  const elevenUrduVoiceId = process.env.ELEVENLABS_URDU_VOICE_ID || DEFAULT_ELEVENLABS_URDU_VOICE_ID;
+  const elevenUrduVoiceId = process.env.ELEVENLABS_URDU_VOICE_ID || elevenVoiceId;
   const preferredElevenModel = cachedWorkingElevenModel || process.env.ELEVENLABS_MODEL_ID || DEFAULT_ELEVENLABS_MODEL_ID;
 
   const fishKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY || '';

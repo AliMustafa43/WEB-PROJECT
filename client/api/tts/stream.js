@@ -16,8 +16,7 @@ export const config = {
   runtime: 'edge',
 };
 
-const DEFAULT_ELEVENLABS_VOICE_ID = 'iP95p4xoKVk53GoZ742B'; // Chris — natural conversational male (English)
-const DEFAULT_ELEVENLABS_URDU_VOICE_ID = '3T5Zbv3ekfwIvj6wyRNC'; // Ahmad — native Pakistani Urdu conversational male!
+const DEFAULT_ELEVENLABS_VOICE_ID = 'iP95p4xoKVk53GoZ742B'; // Chris — pre-made conversational male (works on all plans)
 const DEFAULT_ELEVENLABS_EN_MODEL_ID = 'eleven_flash_v2_5'; // Ultra-low-latency (~75ms inference) for English!
 const DEFAULT_ELEVENLABS_UR_MODEL_ID = 'eleven_v3'; // Native Urdu (70+ languages) + authentic Pakistani cadence!
 const DEFAULT_FISH_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
@@ -91,14 +90,15 @@ export function buildFishBody(text, referenceId, model, isUrdu = false) {
 export function buildElevenLabsBody(text, modelId, isUrdu = false) {
   const isV3 = String(modelId || '').startsWith('eleven_v3');
   if (isV3) {
-    // eleven_v3 natively supports Urdu (`ur`) and accepts stability values 0.0 | 0.5 | 1.0 (0.5 = Natural human cadence)
+    // eleven_v3 natively supports Urdu (`ur`). Using lower similarity_boost (0.58) for Urdu lets
+    // eleven_v3's native Pakistani Urdu phonology lead the accent instead of forcing American English prosody!
     return {
       text,
       model_id: modelId,
       language_code: isUrdu ? 'ur' : 'en',
       voice_settings: {
         stability: 0.5,
-        similarity_boost: 0.78,
+        similarity_boost: isUrdu ? 0.58 : 0.78,
       },
     };
   }
@@ -108,9 +108,26 @@ export function buildElevenLabsBody(text, modelId, isUrdu = false) {
     ...(!isUrdu ? { language_code: 'en' } : {}),
     voice_settings: {
       stability: 0.5,
-      similarity_boost: 0.78,
+      similarity_boost: isUrdu ? 0.58 : 0.78,
       style: 0.08,
       use_speaker_boost: true,
+    },
+  };
+}
+
+function combineSignalWithTimeout(reqSignal, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  if (reqSignal) {
+    if (reqSignal.aborted) controller.abort();
+    else reqSignal.addEventListener('abort', onAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    cleanup() {
+      clearTimeout(timer);
+      if (reqSignal) reqSignal.removeEventListener('abort', onAbort);
     },
   };
 }
@@ -118,17 +135,23 @@ export function buildElevenLabsBody(text, modelId, isUrdu = false) {
 async function fetchElevenLabsStreamWithRetry(text, apiKey, voiceId, modelId, signal, isUrdu = false) {
   // mp3_44100_64 cuts streamed voice payload in HALF vs 128kbps so browser <audio> fills its decode buffer & starts speaking ~150-250ms sooner!
   const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_64`;
-  const doCall = () =>
-    fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'xi-api-key': apiKey,
-        Accept: 'audio/mpeg',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(buildElevenLabsBody(text, modelId, isUrdu)),
-      signal,
-    });
+  const doCall = async () => {
+    const { signal: attemptSig, cleanup } = combineSignalWithTimeout(signal, 6000);
+    try {
+      return await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'xi-api-key': apiKey,
+          Accept: 'audio/mpeg',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(buildElevenLabsBody(text, modelId, isUrdu)),
+        signal: attemptSig,
+      });
+    } finally {
+      cleanup();
+    }
+  };
 
   let resp = await doCall();
   if (resp.status === 429) {
@@ -139,17 +162,23 @@ async function fetchElevenLabsStreamWithRetry(text, apiKey, voiceId, modelId, si
 }
 
 async function fetchFishStreamWithRetry(text, apiKey, voiceId, model, signal, isUrdu = false) {
-  const doCall = () =>
-    fetch('https://api.fish.audio/v1/tts', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        model,
-      },
-      body: JSON.stringify(buildFishBody(text, voiceId, model, isUrdu)),
-      signal,
-    });
+  const doCall = async () => {
+    const { signal: attemptSig, cleanup } = combineSignalWithTimeout(signal, 6000);
+    try {
+      return await fetch('https://api.fish.audio/v1/tts', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          model,
+        },
+        body: JSON.stringify(buildFishBody(text, voiceId, model, isUrdu)),
+        signal: attemptSig,
+      });
+    } finally {
+      cleanup();
+    }
+  };
 
   let resp = await doCall();
   if (resp.status === 429) {
@@ -174,7 +203,8 @@ export default async function handler(req) {
   const url = new URL(req.url);
   const elevenKey = process.env.ELEVENLABS_API_KEY || process.env.XI_API_KEY || '';
   const elevenVoiceId = process.env.ELEVENLABS_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID;
-  const elevenUrduVoiceId = process.env.ELEVENLABS_URDU_VOICE_ID || DEFAULT_ELEVENLABS_URDU_VOICE_ID;
+  // Use custom ELEVENLABS_URDU_VOICE_ID if configured (e.g. Ahmad once added to account), else pre-made voice
+  const elevenUrduVoiceId = process.env.ELEVENLABS_URDU_VOICE_ID || elevenVoiceId;
   const explicitElevenModel = process.env.ELEVENLABS_MODEL_ID || '';
   const defaultElevenEnModel = explicitElevenModel || DEFAULT_ELEVENLABS_EN_MODEL_ID;
   const defaultElevenUrModel = explicitElevenModel || DEFAULT_ELEVENLABS_UR_MODEL_ID;
@@ -299,13 +329,13 @@ export default async function handler(req) {
             errCode = String(errJson?.detail?.status || errJson?.detail?.code || errJson?.error || '').slice(0, 64);
           } catch { /* ignore */ }
           elevenFallbackReason = `${modelId}:${elRes.status}${errCode ? `:${errCode}` : ''}`;
-          // Stop retrying ElevenLabs completely if auth/quota/rate-limit failed (401/402/429)
-          if (elRes.status === 401 || elRes.status === 402 || elRes.status === 429) {
-            stopEleven = true;
+          // If a custom Urdu library voice returned 402/403/404, try the next built-in voice instead of aborting ElevenLabs!
+          if ((elRes.status === 402 || elRes.status === 403 || elRes.status === 404 || /voice/i.test(errCode)) && activeElevenVoice !== elevenVoiceId) {
             break;
           }
-          // If the voice ID itself was rejected (404 voice_not_found / 403), skip to next fallback voice immediately
-          if (elRes.status === 404 || /voice/i.test(errCode)) {
+          // Stop retrying ElevenLabs completely if auth/quota/rate-limit failed on the base voice (401/402/429)
+          if (elRes.status === 401 || elRes.status === 402 || elRes.status === 429) {
+            stopEleven = true;
             break;
           }
         } catch {
