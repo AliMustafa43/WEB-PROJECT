@@ -53,6 +53,8 @@ const ALLOWED_ACTIONS = new Set([
 // Warm-isolate LRU cache for repeated single-turn queries (10-min TTL, max 64 entries)
 const RESPONSE_LRU = new Map();
 const LRU_TTL_MS = 10 * 60 * 1000;
+let cachedGroqEnModel = null;
+let cachedGroqUrModel = null;
 
 function lruGet(key) {
   const hit = RESPONSE_LRU.get(key);
@@ -678,12 +680,12 @@ export function normalizeSpokenPrices(text, replyLang = 'en') {
 
 function sanitizeHistory(rawHistory) {
   if (!Array.isArray(rawHistory)) return [];
-  // Keep last 8 turns (16 compact messages) for sharp context with minimal input tokens
+  // Keep last 6 turns (12 compact messages) for sharp context with minimal TTFT tokens
   return rawHistory
-    .slice(-16)
+    .slice(-12)
     .map((m) => ({
       role: m?.role === 'assistant' ? 'assistant' : 'user',
-      content: String(m?.content || '').trim().slice(0, 220),
+      content: String(m?.content || '').trim().slice(0, 180),
     }))
     .filter((m) => m.content.length > 0);
 }
@@ -888,7 +890,7 @@ export function buildCompactSystemPrompt({ filteredMenu, wifiSsid, wifiPass, bas
     `Wi-Fi: "${wifiSsid}" / "${wifiPass}". Basket: ${basketCount} items (${basketTotal} PKR).`,
     langRules,
     waiterPersonaBlock,
-    'LENGTH: spoken_reply MUST be 1–2 crisp, lively spoken sentences (~12–26 words max) so you sound genuinely human while staying snappy for voice playback.',
+    'LENGTH: spoken_reply MUST be 1–2 punchy, lively spoken sentences (~10–20 words max) for ultra-fast voice playback.',
     abuseLine,
     menuBlock,
     'Return STRICT JSON ONLY with "spoken_reply" FIRST:',
@@ -901,7 +903,7 @@ function writeSseEvent(res, eventName, dataObj) {
   res.flush?.();
 }
 
-async function streamOpenAICompat({ url, apiKey, body, timeoutMs = 6000, onSentence, singleChunk = false }) {
+async function streamOpenAICompat({ url, apiKey, body, timeoutMs = 4200, onSentence, singleChunk = false }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -1196,13 +1198,14 @@ export default async function handler(req, res) {
           apiKey: openaiKey,
           body: {
             model,
-            temperature: 0.76,
-            max_tokens: 260,
+            temperature: 0.74,
+            max_tokens: 240,
             response_format: { type: 'json_object' },
             messages,
           },
+          timeoutMs: 4200,
           onSentence,
-          singleChunk: true,
+          singleChunk: replyLang === 'ur',
         });
         if (rawContent) {
           const parsed = safeParseJson(rawContent);
@@ -1216,18 +1219,21 @@ export default async function handler(req, res) {
       }
     }
 
-    // Provider 3: Groq Zero-Reasoning Streaming (qwen/qwen3.8-27b reasoning_effort: 'none' -> gpt-oss-20b -> gpt-oss-120b)
+    // Provider 3: Groq Zero-Reasoning Streaming (language-optimized fastest model first + working-model cache!)
     if (groqKey) {
       const messages = [
         { role: 'system', content: systemPrompt },
         ...cleanHistory,
         { role: 'user', content: cleanUserMessage },
       ];
-      for (const model of ['qwen/qwen3.8-27b', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b']) {
+      const preferredGroqModels = replyLang === 'ur'
+        ? Array.from(new Set([cachedGroqUrModel, 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b'].filter(Boolean)))
+        : Array.from(new Set([cachedGroqEnModel, 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-120b'].filter(Boolean)));
+      for (const model of preferredGroqModels) {
         const body = {
           model,
-          temperature: 0.76,
-          max_tokens: 260,
+          temperature: 0.74,
+          max_tokens: 240,
           response_format: { type: 'json_object' },
           messages,
         };
@@ -1238,10 +1244,13 @@ export default async function handler(req, res) {
           url: 'https://api.groq.com/openai/v1/chat/completions',
           apiKey: groqKey,
           body,
+          timeoutMs: 4200,
           onSentence,
-          singleChunk: true,
+          singleChunk: replyLang === 'ur',
         });
         if (rawContent) {
+          if (replyLang === 'ur') cachedGroqUrModel = model;
+          else cachedGroqEnModel = model;
           const parsed = safeParseJson(rawContent);
           const normalized = normalizeStructuredResponse(parsed, safeMenu, {
             profanityCount,

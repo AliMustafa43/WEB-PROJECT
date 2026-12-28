@@ -9,8 +9,9 @@ import { Barista3DCanvas } from './Barista3DCanvas.jsx';
 const HASAN_GREETING_AUDIO_URL = '/audio/hasan-greeting.mp3?v=3';
 // Tiny 1-sample silent WAV used to unlock HTMLAudioElement inside user tap gestures on mobile Safari/Chrome
 const SILENT_UNLOCK_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-// Snappy 520ms silence debounce after latest speech transcript -> instant handoff once guest stops talking!
-const SPEECH_PAUSE_COMMIT_MS = 520;
+// Dual-speed speech commit: 150ms when browser finalizes speech, 380ms on interim silence -> instant handoff!
+const SPEECH_FINAL_COMMIT_MS = 150;
+const SPEECH_PAUSE_COMMIT_MS = 380;
 
 const BANNER_PROMPTS = [
   { kicker: 'WHAT TO ORDER?', text: 'Tap & ask Hasan by voice' },
@@ -587,6 +588,15 @@ export function BaristaVoiceAgent({
   useEffect(() => { actionRef.current = action; }, [action]);
   useEffect(() => { panelOpenRef.current = panelOpen; }, [panelOpen]);
 
+  // Pre-compute compact menu payload once whenever items change instead of per voice turn
+  const compactMenuSummary = useMemo(() => (items || []).map((i) => ({
+    id: String(idOf(i) || i.name),
+    name: i.name,
+    price: Number(i.price || i.basePrice || 0),
+    description: String(i.description || '').slice(0, 90),
+    category: i.categoryName || i.category?.name || (typeof i.category === 'string' ? i.category : 'Menu'),
+  })), [items]);
+
   // Auto-unlock shared Web Audio FX context on first user tap/click so fall & landing FX play crisply without autoplay warnings!
   useEffect(() => {
     const unlock = () => {
@@ -619,16 +629,16 @@ export function BaristaVoiceAgent({
         setAction('squat_land');
         playSoftLandingSfx();
       }
-    }, 1080);
+    }, 860);
     const tRecover = window.setTimeout(() => {
       if (!panelOpenRef.current) {
         setAction('recover_smile');
         setShowCornerHint(true);
       }
-    }, 1560);
+    }, 1240);
     const tIdle = window.setTimeout(() => {
       if (actionRef.current === 'recover_smile') setAction('idle');
-    }, 2420);
+    }, 1880);
     return () => {
       window.clearTimeout(tSquat);
       window.clearTimeout(tRecover);
@@ -886,6 +896,9 @@ export function BaristaVoiceAgent({
     const { src, fallbackUrl = '', fallbackText, isStatic, isUrdu = false } = nextItem;
 
     const finishItem = () => {
+      if (src && src.startsWith('blob:')) {
+        try { URL.revokeObjectURL(src); } catch { /* ignore */ }
+      }
       if (speakSessionRef.current !== sessionId) return;
       if (audioQueueRef.current.length > 0) {
         playNextQueuedAudio(sessionId, afterAction);
@@ -1039,9 +1052,21 @@ export function BaristaVoiceAgent({
       primarySrc = nodeUrl;
     }
 
-    audioQueueRef.current.push({ src: primarySrc, fallbackUrl, fallbackText: clean, isStatic: false, isUrdu });
+    const queueItem = { src: primarySrc, fallbackUrl, fallbackText: clean, isStatic: false, isUrdu };
+    audioQueueRef.current.push(queueItem);
     if (!isPlayingAudioRef.current) {
       playNextQueuedAudio(sessionId, afterAction);
+    } else if (primarySrc && primarySrc.startsWith('/api/tts/')) {
+      // Prefetch queued sentence in parallel while Chunk 1 plays -> 0ms inter-sentence gap!
+      fetch(primarySrc)
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((blob) => {
+          if (!blob || speakSessionRef.current !== sessionId) return;
+          if (audioQueueRef.current.includes(queueItem)) {
+            queueItem.src = URL.createObjectURL(blob);
+          }
+        })
+        .catch(() => {});
     }
   }, [playNextQueuedAudio, voiceOutputOn]);
 
@@ -1234,11 +1259,27 @@ export function BaristaVoiceAgent({
 
     let streamedSentenceCount = 0;
 
-    // 2. Overlap LLM + Fish Audio: stream /api/barista-chat via SSE so Sentence 1 hits /api/tts/stream BEFORE ui_cards finish!
-    if (llmAvailableRef.current) {
+    // Instant client-side fast-path (<1ms brain -> immediate TTS streaming, skipping ~850ms LLM round-trip!)
+    // Applies ONLY to deterministic instant turns: severe profanity, unclear audio, table actions,
+    // simple greetings/thanks, hours, and location. Open-ended chat, teacher/custom questions, mild
+    // banter, and menu recommendations still stream live through /api/barista-chat!
+    const isInstantLocalTurn = Boolean(
+      rec.intent === 'abusive_or_profanity'
+      || rec.intent === 'unclear_audio'
+      || (rec.action && rec.action !== 'none')
+      || parsedNow.isSalam
+      || parsedNow.isWaSalam
+      || parsedNow.isGreeting
+      || parsedNow.isThanksOrBye
+      || parsedNow.isHoursQuery
+      || parsedNow.isLocationQuery
+    );
+
+    // 2. Overlap LLM + TTS: stream /api/barista-chat via SSE so Sentence 1 hits /api/tts/stream BEFORE ui_cards finish!
+    if (llmAvailableRef.current && !isInstantLocalTurn) {
       const controller = new AbortController();
       chatAbortRef.current = controller;
-      const timer = window.setTimeout(() => controller.abort(), 8500);
+      const timer = window.setTimeout(() => controller.abort(), 6200);
       try {
         const resp = await fetch('/api/barista-chat', {
           method: 'POST',
@@ -1251,17 +1292,11 @@ export function BaristaVoiceAgent({
             message: cleaned,
             stream: true,
             prefs: rec.inferred,
-            history: historyRef.current.slice(-20),
+            history: historyRef.current.slice(-12),
             profanityCount: profanityCountRef.current,
             voiceLang,
             tableContext: { wifiSsid, wifiPass, basketCount, basketTotal },
-            menuSummary: items.map((i) => ({
-              id: String(idOf(i) || i.name),
-              name: i.name,
-              price: Number(i.price || i.basePrice || 0),
-              description: String(i.description || '').slice(0, 110),
-              category: i.categoryName || i.category?.name || (typeof i.category === 'string' ? i.category : 'Menu'),
-            })),
+            menuSummary: compactMenuSummary,
           }),
         });
         window.clearTimeout(timer);
@@ -1465,7 +1500,7 @@ export function BaristaVoiceAgent({
         pendingRevealTimerRef.current = window.setTimeout(flushPendingReveal, 120);
       }
     }
-  }, [basketCount, basketTotal, clearInterimTimer, enqueueSpeechChunk, flushPendingReveal, items, onCallWaiter, onOpenBasket, onOpenWifi, onQuickAdd, onRequestBill, stopSpeaking, voiceLang, voiceOutputOn, wifiPass, wifiSsid]);
+  }, [basketCount, basketTotal, clearInterimTimer, compactMenuSummary, enqueueSpeechChunk, flushPendingReveal, items, onCallWaiter, onOpenBasket, onOpenWifi, onQuickAdd, onRequestBill, stopSpeaking, voiceLang, voiceOutputOn, wifiPass, wifiSsid]);
 
   function handleCharacterClick() {
     const now = Date.now();
@@ -1482,7 +1517,11 @@ export function BaristaVoiceAgent({
       playBeep(700, 0.055);
       // Pre-create persistent native <audio> right inside the user's tap gesture (playStaticGreeting plays immediately)
       getSharedAudioElement(false);
-      // Play 0ms cached static greeting (/audio/hasan-greeting.mp3) — ZERO duplicate ?warm=1 call!
+      // Keep /api/barista-chat serverless isolate warm right before the guest speaks their first question!
+      if (llmAvailableRef.current) {
+        fetch('/api/barista-chat').catch(() => {});
+      }
+      // Play 0ms cached static greeting (/audio/hasan-greeting.mp3)
       playStaticGreeting();
     } else if (actionRef.current === 'speaking') {
       stopSpeaking(true);
@@ -1597,7 +1636,11 @@ export function BaristaVoiceAgent({
 
         // Deduplicate Android Chrome's overlapping cumulative speech chunks cleanly
         let combined = '';
+        let latestIsFinal = false;
         for (let i = 0; i < event.results.length; i += 1) {
+          if (i === event.results.length - 1 && event.results[i]?.isFinal) {
+            latestIsFinal = true;
+          }
           const piece = String(event.results[i]?.[0]?.transcript || '').replace(/\s+/g, ' ').trim();
           if (!piece) continue;
           const prevLow = combined.toLowerCase();
@@ -1618,7 +1661,8 @@ export function BaristaVoiceAgent({
 
         clearInterimTimer();
         if (trimmed.length >= 2) {
-          interimSubmitTimerRef.current = window.setTimeout(commitSpoken, SPEECH_PAUSE_COMMIT_MS);
+          const waitMs = latestIsFinal ? SPEECH_FINAL_COMMIT_MS : SPEECH_PAUSE_COMMIT_MS;
+          interimSubmitTimerRef.current = window.setTimeout(commitSpoken, waitMs);
         }
       };
       rec.onerror = (ev) => {
@@ -1984,7 +2028,7 @@ export function BaristaVoiceAgent({
         initial={{ y: '-88vh', opacity: 0 }}
         animate={modelReady ? { y: 0, opacity: 1 } : { y: '-88vh', opacity: 0 }}
         transition={{
-          y: { duration: 1.08, ease: [0.55, 0.02, 0.92, 0.98] },
+          y: { duration: 0.86, ease: [0.55, 0.02, 0.92, 0.98] },
           opacity: { duration: 0.14 },
         }}
       >

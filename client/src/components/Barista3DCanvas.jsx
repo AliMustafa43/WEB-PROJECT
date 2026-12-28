@@ -7,6 +7,37 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 const MODEL_URL = '/models/barista.glb?v=6';
 const MODEL_FRONT_YAW = 0;
 
+// Shared singleton DRACOLoader + pre-fetched GLB ArrayBuffer cache:
+// Starts downloading Draco WASM + barista.glb in parallel the moment this chunk loads,
+// and makes route revisits decode instantaneously with zero redundant network wait!
+let sharedDracoLoader = null;
+let cachedGlbPromise = null;
+
+function getSharedDracoLoader() {
+  if (!sharedDracoLoader) {
+    sharedDracoLoader = new DRACOLoader();
+    sharedDracoLoader.setDecoderPath('/draco/');
+    sharedDracoLoader.preload();
+  }
+  return sharedDracoLoader;
+}
+
+function prefetchBaristaGlb() {
+  if (typeof window === 'undefined') return null;
+  if (!cachedGlbPromise) {
+    cachedGlbPromise = fetch(MODEL_URL, { cache: 'force-cache' })
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .catch(() => null);
+  }
+  return cachedGlbPromise;
+}
+
+// Kick off Draco WASM + GLB prefetch immediately at module load
+if (typeof window !== 'undefined') {
+  getSharedDracoLoader();
+  prefetchBaristaGlb();
+}
+
 // Measured anatomical pivots in the GLB's local coordinate frame (Y in [-0.50, +0.50])
 const NECK_PIVOT = { x: 0, y: 0.23, z: -0.035 };
 const SHOULDER_PIVOT_X = 0.112;
@@ -660,13 +691,11 @@ export function Barista3DCanvas({
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
 
-    const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath('/draco/');
+    const dracoLoader = getSharedDracoLoader();
     const loader = new GLTFLoader();
     loader.setDRACOLoader(dracoLoader);
-    loader.load(
-      MODEL_URL,
-      (gltf) => {
+
+    const onModelLoaded = (gltf) => {
         if (disposed) {
           disposeObjectTree(gltf?.scene);
           return;
@@ -901,13 +930,30 @@ export function Barista3DCanvas({
         setFallbackMode(false);
         setReady(true);
         onReadyRef.current?.();
-      },
-      undefined,
-      () => {
-        window.clearTimeout(fallbackWatchdog);
-        activateFallback();
-      },
-    );
+    };
+
+    const onModelError = () => {
+      window.clearTimeout(fallbackWatchdog);
+      activateFallback();
+    };
+
+    const prefetched = prefetchBaristaGlb();
+    if (prefetched) {
+      prefetched
+        .then((buf) => {
+          if (disposed) return;
+          if (buf && buf.byteLength > 0) {
+            loader.parse(buf.slice(0), '/models/', onModelLoaded, onModelError);
+          } else {
+            loader.load(MODEL_URL, onModelLoaded, undefined, onModelError);
+          }
+        })
+        .catch(() => {
+          if (!disposed) loader.load(MODEL_URL, onModelLoaded, undefined, onModelError);
+        });
+    } else {
+      loader.load(MODEL_URL, onModelLoaded, undefined, onModelError);
+    }
 
     const handleResize = () => {
       if (disposed || !wrapEl) return;
@@ -1805,7 +1851,6 @@ export function Barista3DCanvas({
       disposeObjectTree(loadedModel);
       shadowDisc.geometry.dispose();
       shadowDisc.material.dispose();
-      dracoLoader.dispose();
       envRT.dispose();
       pmrem.dispose();
       shadowTex.dispose();

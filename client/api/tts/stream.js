@@ -17,13 +17,15 @@ export const config = {
 };
 
 const DEFAULT_ELEVENLABS_VOICE_ID = 'iP95p4xoKVk53GoZ742B'; // Chris — natural conversational male
-const DEFAULT_ELEVENLABS_MODEL_ID = 'eleven_v3'; // Native Urdu (70+ languages) + natural human cadence!
+const DEFAULT_ELEVENLABS_EN_MODEL_ID = 'eleven_flash_v2_5'; // Ultra-low-latency (~75ms inference) for English!
+const DEFAULT_ELEVENLABS_UR_MODEL_ID = 'eleven_v3'; // Native Urdu (70+ languages) + authentic Pakistani cadence!
 const DEFAULT_FISH_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const DEFAULT_FISH_URDU_VOICE_ID = '99b6780ba37c4e75ae7aa1cb16d054b4';
 const URDU_CHAR_RE = /[\u0600-\u06FF]/g;
 
 let cachedWorkingFishModel = null;
-let cachedWorkingElevenModel = null;
+let cachedWorkingElevenEnModel = null;
+let cachedWorkingElevenUrModel = null;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -112,7 +114,8 @@ export function buildElevenLabsBody(text, modelId, isUrdu = false) {
 }
 
 async function fetchElevenLabsStreamWithRetry(text, apiKey, voiceId, modelId, signal, isUrdu = false) {
-  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`;
+  // mp3_44100_64 cuts streamed voice payload in HALF vs 128kbps so browser <audio> fills its decode buffer & starts speaking ~150-250ms sooner!
+  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_64`;
   const doCall = () =>
     fetch(endpoint, {
       method: 'POST',
@@ -171,7 +174,8 @@ export default async function handler(req) {
   const elevenVoiceId = process.env.ELEVENLABS_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID;
   const elevenUrduVoiceId = process.env.ELEVENLABS_URDU_VOICE_ID || elevenVoiceId;
   const explicitElevenModel = process.env.ELEVENLABS_MODEL_ID || '';
-  const defaultElevenModel = explicitElevenModel || DEFAULT_ELEVENLABS_MODEL_ID;
+  const defaultElevenEnModel = explicitElevenModel || DEFAULT_ELEVENLABS_EN_MODEL_ID;
+  const defaultElevenUrModel = explicitElevenModel || DEFAULT_ELEVENLABS_UR_MODEL_ID;
 
   const apiKey = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY || '';
   const voiceId = process.env.FISH_AUDIO_VOICE_ID || process.env.FISH_VOICE_ID || DEFAULT_FISH_VOICE_ID;
@@ -183,7 +187,7 @@ export default async function handler(req) {
   if (url.searchParams.get('warm') === '1' || url.searchParams.get('warm') === 'true') {
     const activeProvider = elevenKey ? 'elevenlabs' : (apiKey ? 'fish-audio' : 'edge-neural-fallback');
     const activeEngine = elevenKey
-      ? `elevenlabs-${cachedWorkingElevenModel || defaultElevenModel}`
+      ? `elevenlabs-${cachedWorkingElevenEnModel || defaultElevenEnModel}`
       : (apiKey ? `fish-audio-${cachedWorkingFishModel || defaultModel}` : 'edge-neural-fallback');
     return new Response(
       JSON.stringify({
@@ -200,7 +204,7 @@ export default async function handler(req) {
         elevenLabsVoiceId: elevenVoiceId,
         elevenLabsUrduVoiceId: elevenUrduVoiceId,
         urduEngine: elevenKey
-          ? `elevenlabs-${cachedWorkingElevenModel || defaultElevenModel}-ur`
+          ? `elevenlabs-${cachedWorkingElevenUrModel || defaultElevenUrModel}-ur`
           : (apiKey ? `fish-audio-${cachedWorkingFishModel || defaultModel}-ur` : 'ms-ur-PK-AsadNeural'),
         voiceId: elevenKey ? elevenVoiceId : voiceId,
         urduVoiceId: elevenKey ? elevenUrduVoiceId : urduVoiceId,
@@ -244,22 +248,23 @@ export default async function handler(req) {
   }
 
   const cacheHeader = elevenPrepared.length <= 260
-    ? 'public, s-maxage=86400, stale-while-revalidate=604800'
+    ? 'public, s-maxage=604800, stale-while-revalidate=2592000'
     : 'no-store';
 
   let elevenFallbackReason = '';
 
-  // 1. Primary: ElevenLabs `eleven_v3` (native Urdu `ur` + warm natural English in ONE voice)
+  // 1. Primary: ElevenLabs unified Chris voice — `eleven_flash_v2_5` (~75ms) for English, `eleven_v3` (native Urdu) for Urdu!
   if (elevenKey) {
     const activeElevenVoice = isUrdu ? elevenUrduVoiceId : elevenVoiceId;
-    const elevenModels = Array.from(
-      new Set([cachedWorkingElevenModel, explicitElevenModel, 'eleven_v3', 'eleven_multilingual_v2', 'eleven_flash_v2_5'].filter(Boolean))
-    );
+    const elevenModels = isUrdu
+      ? Array.from(new Set([cachedWorkingElevenUrModel, explicitElevenModel, 'eleven_v3', 'eleven_multilingual_v2', 'eleven_flash_v2_5'].filter(Boolean)))
+      : Array.from(new Set([cachedWorkingElevenEnModel, explicitElevenModel, 'eleven_flash_v2_5', 'eleven_v3', 'eleven_multilingual_v2'].filter(Boolean)));
     for (const modelId of elevenModels) {
       try {
         const elRes = await fetchElevenLabsStreamWithRetry(elevenPrepared, elevenKey, activeElevenVoice, modelId, req.signal, isUrdu);
         if (elRes.ok && elRes.body) {
-          cachedWorkingElevenModel = modelId;
+          if (isUrdu) cachedWorkingElevenUrModel = modelId;
+          else cachedWorkingElevenEnModel = modelId;
           return new Response(elRes.body, {
             status: 200,
             headers: {
